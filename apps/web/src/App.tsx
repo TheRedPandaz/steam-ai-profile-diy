@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Sparkles,
   Search,
@@ -10,7 +10,7 @@ import {
   Palette,
   CheckCircle2,
 } from 'lucide-react';
-import type { ProfileSnapshot, ShowcaseMode } from '@steam-diy/steam-specs';
+import type { ProfileSnapshot, ShowcaseMode, SteamThemeId } from '@steam-diy/steam-specs';
 import {
   composeAndExport,
   fetchCurrentUser,
@@ -21,13 +21,19 @@ import {
   type BioTemplate,
   type CommunityTheme,
   type ComposeExportResponse,
+  type InfoBoxTemplate,
   type PresetBackground,
 } from './lib/api';
 import { LiveSteamFrame } from './components/LiveSteamFrame';
-import { ElementInspector, type DetectedSteamPart } from './components/ElementInspector';
+import {
+  ElementInspector,
+  type DetectedSteamPart,
+  type ShowcaseSlotConfig,
+} from './components/ElementInspector';
 import { WorkshopPage } from './components/WorkshopPage';
 import { SyncExportPanel } from './components/SyncExportPanel';
 import { AuthModal } from './components/AuthModal';
+import { MiniProfileModal } from './components/MiniProfileModal';
 
 type NavPage = 'studio' | 'workshop' | 'sync';
 
@@ -57,11 +63,35 @@ const FALLBACK_PRESET: PresetBackground = {
   background_url: '',
 };
 
+function makeDefaultShowcaseConfig(mode: ShowcaseMode = 'featured'): ShowcaseSlotConfig {
+  const defaultHeights: Record<ShowcaseMode, number> = {
+    featured: 820,
+    artwork_dual: 820,
+    workshop_5: 320,
+    screenshot_4: 480,
+    guide_4: 280,
+  };
+  return {
+    mode,
+    blendMode: 'baked',
+    height: defaultHeights[mode],
+    fgFile: null,
+    fgPreviewUrl: null,
+    fgScale: 1.0,
+    fgOffsetX: 0,
+    fgOffsetY: 0,
+    enableCutout: true,
+    lightWrap: 0.28,
+    colorMatch: 0.18,
+  };
+}
+
 export default function App() {
   const [navPage, setNavPage] = useState<NavPage>('studio');
 
   const [presets, setPresets] = useState<PresetBackground[]>([FALLBACK_PRESET]);
   const [bioTemplates, setBioTemplates] = useState<BioTemplate[]>([]);
+  const [infoBoxTemplates, setInfoBoxTemplates] = useState<InfoBoxTemplate[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('nebula-violet');
 
   const [profile, setProfile] = useState<ProfileSnapshot>(DEFAULT_PROFILE);
@@ -72,32 +102,57 @@ export default function App() {
 
   // 元素识别与选中状态
   const [detectedParts, setDetectedParts] = useState<DetectedSteamPart[]>([]);
-  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [selectedPartId, setSelectedPartId] = useState<string | null>('showcase_default');
 
-  // DIY 展柜参数
-  const [showcaseMode, setShowcaseMode] = useState<ShowcaseMode>('featured');
-  const [blendMode, setBlendMode] = useState<'baked' | 'transparent'>('baked');
-  const [height, setHeight] = useState<number>(820);
-  const [fgFile, setFgFile] = useState<File | null>(null);
-  const [fgPreviewUrl, setFgPreviewUrl] = useState<string | null>(null);
+  // 多展柜独立 DIY 状态映射（每个展柜 slot 互不覆盖！）
+  const [showcaseConfigs, setShowcaseConfigs] = useState<Record<string, ShowcaseSlotConfig>>({
+    showcase_default: makeDefaultShowcaseConfig('featured'),
+  });
+  const [activeShowcaseId, setActiveShowcaseId] = useState<string>('showcase_default');
+  const [composedPreviewsBySlot, setComposedPreviewsBySlot] = useState<
+    Record<string, Array<{ id: string; data_url: string; width: number; height: number }>>
+  >({});
+
+  // 背景与主题皮肤
   const [bgFile, setBgFile] = useState<File | null>(null);
   const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
-  const [fgScale, setFgScale] = useState<number>(1.0);
-  const [fgOffsetX, setFgOffsetX] = useState<number>(0);
-  const [fgOffsetY, setFgOffsetY] = useState<number>(0);
-  const [enableCutout, setEnableCutout] = useState<boolean>(true);
-  const [lightWrap, setLightWrap] = useState<number>(0.28);
-  const [colorMatch, setColorMatch] = useState<number>(0.18);
-
-  // 主题、简介与导出
-  const [activeThemeId, setActiveThemeId] = useState<string | null>(null);
   const [overrideBgGradient, setOverrideBgGradient] = useState<string | null>(null);
+  const [bgFitMode, setBgFitMode] = useState<'original' | 'fullscreen'>('original');
+  const [themeId, setThemeId] = useState<SteamThemeId>('original');
+
+  // 头像、头像框与迷你资料卡
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarOverrideUrl, setAvatarOverrideUrl] = useState<string | null>(null);
+  const [avatarMatchBg, setAvatarMatchBg] = useState<boolean>(false);
+  const [avatarScale, setAvatarScale] = useState<number>(1.0);
+  const [avatarOffsetX, setAvatarOffsetX] = useState<number>(0);
+  const [avatarOffsetY, setAvatarOffsetY] = useState<number>(0);
+
+  const [avatarFrameFile, setAvatarFrameFile] = useState<File | null>(null);
+  const [avatarFrameOverrideUrl, setAvatarFrameOverrideUrl] = useState<string | null>(null);
+  const [avatarFramePreset, setAvatarFramePreset] = useState<string>('original');
+
+  const [miniProfileOpen, setMiniProfileOpen] = useState<boolean>(false);
+  const [miniBgUrl, setMiniBgUrl] = useState<string | null>(null);
+
+  // 昵称、简介与自定义信息框
+  const [overridePersonaName, setOverridePersonaName] = useState<string>('');
   const [overrideSummary, setOverrideSummary] = useState<boolean>(false);
   const [originalSummaryText, setOriginalSummaryText] = useState<string>(DEFAULT_PROFILE.summary_raw);
   const [summaryBbcode, setSummaryBbcode] = useState<string>(DEFAULT_PROFILE.summary_raw);
+  const [customInfoBox, setCustomInfoBox] = useState<{ enabled: boolean; title: string; body: string }>({
+    enabled: false,
+    title: '✦ ABOUT ME // PROFILE CARD',
+    body: '[h1]WELCOME TO MY STEAM SPACE[/h1]\n◈ [b]常驻游戏：[/b]CS2 · Cyberpunk 2077 · Elden Ring\n◈ [b]个性签名：[/b][i]星云之下，保持热爱。[/i]',
+  });
+
+  // 主题创意工坊与导出
+  const [activeThemeId, setActiveThemeId] = useState<string | null>(null);
   const [exportFormat, setExportFormat] = useState<'png' | 'gif'>('png');
   const [patchHex21, setPatchHex21] = useState<boolean>(false);
   const [addParticles, setAddParticles] = useState<boolean>(true);
+  const [workshopSpacer100px, setWorkshopSpacer100px] = useState<boolean>(false);
+  const [includeAvatar184, setIncludeAvatar184] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportResult, setExportResult] = useState<ComposeExportResponse | null>(null);
   const [previewZoom, setPreviewZoom] = useState<number>(0.78);
@@ -121,6 +176,7 @@ export default function App() {
       .then((data) => {
         if (data.backgrounds.length > 0) setPresets(data.backgrounds);
         setBioTemplates(data.bio_templates);
+        if (data.info_box_templates) setInfoBoxTemplates(data.info_box_templates);
       })
       .catch(() => {});
   }, []);
@@ -143,29 +199,126 @@ export default function App() {
 
   const handlePartsDetected = useCallback((parts: DetectedSteamPart[]) => {
     setDetectedParts(parts);
-    setSelectedPartId((prev) => prev || parts[0]?.id || null);
-    // 将真实 Steam 页面中解析出的原简介同步到编辑器，避免显示上一个账号的残留简介
+
+    // 为页面检测到的每个图像展柜初始化独立槽位配置（并按真实展柜类型预设 mode！）
+    const imageParts = parts.filter((p) => p.showcaseKind === 'image_showcase');
+    if (imageParts.length > 0) {
+      setShowcaseConfigs((prev) => {
+        const next = { ...prev };
+        imageParts.forEach((p) => {
+          if (!next[p.id]) {
+            const m = (p.defaultShowcaseMode && p.defaultShowcaseMode !== 'custom_info_box'
+              ? p.defaultShowcaseMode
+              : 'featured') as ShowcaseMode;
+            next[p.id] = makeDefaultShowcaseConfig(m);
+          }
+        });
+        return next;
+      });
+      setActiveShowcaseId((prev) => (imageParts.some((p) => p.id === prev) ? prev : imageParts[0].id));
+      setSelectedPartId((prev) => (prev && parts.some((p) => p.id === prev) ? prev : imageParts[0].id));
+    } else if (parts[0]) {
+      setSelectedPartId((prev) => prev || parts[0].id);
+    }
+
     const sumPart = parts.find((p) => p.id === 'summary');
     if (sumPart) {
       const realText = sumPart.textPreview || '';
       setOriginalSummaryText(realText);
       setOverrideSummary((isOverridden) => {
-        if (!isOverridden) {
-          setSummaryBbcode(realText);
-        }
+        if (!isOverridden) setSummaryBbcode(realText);
         return isOverridden;
       });
     }
   }, []);
 
-  const handleElementSelected = useCallback((part: DetectedSteamPart) => {
-    setSelectedPartId(part.id);
+  const handleSelectPart = useCallback((partId: string) => {
+    setSelectedPartId(partId);
+    if (partId.startsWith('showcase_')) {
+      setActiveShowcaseId(partId);
+      setShowcaseConfigs((prev) => (prev[partId] ? prev : { ...prev, [partId]: makeDefaultShowcaseConfig('featured') }));
+    }
   }, []);
+
+  const handleElementSelected = useCallback(
+    (part: DetectedSteamPart) => {
+      handleSelectPart(part.id);
+    },
+    [handleSelectPart]
+  );
+
+  const activeShowcaseConfig = showcaseConfigs[activeShowcaseId] || makeDefaultShowcaseConfig('featured');
+
+  const updateShowcaseConfig = (partId: string, patch: Partial<ShowcaseSlotConfig>) => {
+    setShowcaseConfigs((prev) => {
+      const cur = prev[partId] || makeDefaultShowcaseConfig('featured');
+      const next = { ...cur, ...patch };
+      // 切换模式时自动调整到更合理的默认高度（若用户未手动拉过太极端值）
+      if (patch.mode && patch.mode !== cur.mode && patch.height === undefined) {
+        const defaultH: Record<ShowcaseMode, number> = {
+          featured: 820,
+          artwork_dual: 820,
+          workshop_5: 320,
+          screenshot_4: 480,
+          guide_4: 280,
+        };
+        next.height = defaultH[patch.mode];
+      }
+      return { ...prev, [partId]: next };
+    });
+    setComposedPreviewsBySlot((prev) => {
+      const copy = { ...prev };
+      delete copy[partId];
+      return copy;
+    });
+    setExportResult(null);
+  };
+
+  const handleShowcaseFgChange = (partId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    updateShowcaseConfig(partId, {
+      fgFile: file,
+      fgPreviewUrl: URL.createObjectURL(file),
+    });
+  };
+
+  const handleClearShowcaseFg = (partId: string) => {
+    updateShowcaseConfig(partId, { fgFile: null, fgPreviewUrl: null });
+  };
 
   const basePreset = presets.find((p) => p.id === selectedPresetId) || presets[0] || FALLBACK_PRESET;
   const currentPreset: PresetBackground = overrideBgGradient
     ? { ...basePreset, css_gradient: overrideBgGradient }
     : basePreset;
+
+  const resetAllOverrides = () => {
+    setShowcaseConfigs((prev) => {
+      const next: Record<string, ShowcaseSlotConfig> = {};
+      Object.entries(prev).forEach(([k, v]) => {
+        next[k] = { ...v, fgFile: null, fgPreviewUrl: null };
+      });
+      return next;
+    });
+    setComposedPreviewsBySlot({});
+    setBgFile(null);
+    setCustomBgUrl(null);
+    setOverrideBgGradient(null);
+    setBgFitMode('original');
+    setThemeId('original');
+    setAvatarFile(null);
+    setAvatarOverrideUrl(null);
+    setAvatarMatchBg(false);
+    setAvatarFrameFile(null);
+    setAvatarFrameOverrideUrl(null);
+    setAvatarFramePreset('original');
+    setOverridePersonaName('');
+    setOverrideSummary(false);
+    setSummaryBbcode(originalSummaryText);
+    setCustomInfoBox((prev) => ({ ...prev, enabled: false }));
+    setExportResult(null);
+    setActiveThemeId(null);
+  };
 
   const handleImportSteam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,16 +326,27 @@ export default function App() {
     if (!q) return;
     setImportLoading(true);
     setImportError('');
-    // 先立即拉起真实 Steam 镜像 iframe，避免等待元数据接口阻塞预览
     setMirrorUrl(q);
     setDetectedParts([]);
     setSelectedPartId(null);
+    setShowcaseConfigs({});
+    setComposedPreviewsBySlot({});
+    setBgFile(null);
+    setCustomBgUrl(null);
     setOverrideBgGradient(null);
+    setBgFitMode('original');
+    setThemeId('original');
+    setAvatarFile(null);
+    setAvatarOverrideUrl(null);
+    setAvatarMatchBg(false);
+    setAvatarFrameFile(null);
+    setAvatarFrameOverrideUrl(null);
+    setAvatarFramePreset('original');
+    setOverridePersonaName('');
     setOverrideSummary(false);
     setOriginalSummaryText('');
     setSummaryBbcode('');
-    setCustomBgUrl(null);
-    setBgFile(null);
+    setCustomInfoBox((prev) => ({ ...prev, enabled: false }));
     setExportResult(null);
     setNavPage('studio');
     try {
@@ -199,17 +363,20 @@ export default function App() {
     setActiveThemeId(theme.id);
     setSelectedPresetId(theme.style.preset_id || 'nebula-violet');
     setOverrideBgGradient(theme.style.css_gradient || null);
-    setShowcaseMode(theme.showcase.mode);
-    setBlendMode(theme.showcase.blend_mode);
-    setHeight(theme.showcase.height);
+    setThemeId(theme.style.is_transparent_theme ? 'GameProfile_Transparent' : 'DarkModeTheme');
+    updateShowcaseConfig(activeShowcaseId, {
+      mode: theme.showcase.mode,
+      blendMode: theme.showcase.blend_mode,
+      height: theme.showcase.height,
+      lightWrap: theme.style.light_wrap,
+      colorMatch: theme.style.color_match,
+      fgScale: theme.style.fg_scale ?? 1.0,
+      fgOffsetX: theme.style.fg_offset_x ?? 0,
+      fgOffsetY: theme.style.fg_offset_y ?? 0,
+    });
     setExportFormat(theme.showcase.export_format);
     setAddParticles(theme.showcase.add_particles ?? true);
     setPatchHex21(theme.showcase.patch_hex21 ?? false);
-    setLightWrap(theme.style.light_wrap);
-    setColorMatch(theme.style.color_match);
-    if (theme.style.fg_scale !== undefined) setFgScale(theme.style.fg_scale);
-    if (theme.style.fg_offset_x !== undefined) setFgOffsetX(theme.style.fg_offset_x);
-    if (theme.style.fg_offset_y !== undefined) setFgOffsetY(theme.style.fg_offset_y);
     setProfile((prev) => ({
       ...prev,
       is_transparent_theme: theme.style.is_transparent_theme,
@@ -224,9 +391,9 @@ export default function App() {
 
   const buildCurrentThemeDraft = (): Partial<CommunityTheme> => ({
     showcase: {
-      mode: showcaseMode,
-      blend_mode: blendMode,
-      height,
+      mode: activeShowcaseConfig.mode,
+      blend_mode: activeShowcaseConfig.blendMode,
+      height: activeShowcaseConfig.height,
       export_format: exportFormat,
       add_particles: addParticles,
       patch_hex21: patchHex21,
@@ -237,26 +404,18 @@ export default function App() {
       css_gradient: currentPreset.css_gradient,
       accent_color: currentPreset.accent_color,
       secondary_color: currentPreset.secondary_color,
-      is_transparent_theme: profile.is_transparent_theme,
-      light_wrap: lightWrap,
-      color_match: colorMatch,
-      fg_scale: fgScale,
-      fg_offset_x: fgOffsetX,
-      fg_offset_y: fgOffsetY,
+      is_transparent_theme: themeId === 'GameProfile_Transparent' || profile.is_transparent_theme,
+      light_wrap: activeShowcaseConfig.lightWrap,
+      color_match: activeShowcaseConfig.colorMatch,
+      fg_scale: activeShowcaseConfig.fgScale,
+      fg_offset_x: activeShowcaseConfig.fgOffsetX,
+      fg_offset_y: activeShowcaseConfig.fgOffsetY,
     },
     bio: {
       template_id: 'custom',
       bbcode: summaryBbcode,
     },
   });
-
-  const handleFgChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFgFile(file);
-    setFgPreviewUrl(URL.createObjectURL(file));
-    setExportResult(null);
-  };
 
   const handleBgChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -267,31 +426,124 @@ export default function App() {
     setExportResult(null);
   };
 
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarFile(file);
+    setAvatarOverrideUrl(URL.createObjectURL(file));
+    setIncludeAvatar184(true);
+    setExportResult(null);
+  };
+
+  const handleAvatarFrameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarFrameFile(file);
+    setAvatarFrameOverrideUrl(URL.createObjectURL(file));
+  };
+
+  const handleMiniBgChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMiniBgUrl(URL.createObjectURL(file));
+  };
+
+  // 计算已修改的模块集合，用于列表展示绿点提示
+  const modifiedPartIds = useMemo(() => {
+    const s = new Set<string>();
+    Object.entries(showcaseConfigs).forEach(([id, cfg]) => {
+      if (cfg.fgFile || cfg.fgPreviewUrl) s.add(id);
+    });
+    if (bgFile || overrideBgGradient || bgFitMode !== 'original') s.add('background');
+    if (themeId !== 'original') s.add('theme');
+    if (avatarFile || avatarMatchBg) s.add('avatar');
+    if (avatarFrameFile || avatarFramePreset !== 'original') s.add('avatar_frame');
+    if (overrideSummary || overridePersonaName.trim()) s.add('summary');
+    if (customInfoBox.enabled) s.add('custom_info_box');
+    return s;
+  }, [
+    showcaseConfigs,
+    bgFile,
+    overrideBgGradient,
+    bgFitMode,
+    themeId,
+    avatarFile,
+    avatarMatchBg,
+    avatarFrameFile,
+    avatarFramePreset,
+    overrideSummary,
+    overridePersonaName,
+    customInfoBox.enabled,
+  ]);
+
+  // 供导出页选择的展柜目标列表
+  const exportTargets = useMemo(() => {
+    const imgParts = detectedParts.filter((p) => p.showcaseKind === 'image_showcase');
+    if (imgParts.length === 0) {
+      const cfg = showcaseConfigs[activeShowcaseId] || makeDefaultShowcaseConfig('featured');
+      return [
+        {
+          id: activeShowcaseId,
+          label: '主展柜（本地沙盒）',
+          mode: cfg.mode,
+          hasCustomFile: Boolean(cfg.fgFile),
+        },
+      ];
+    }
+    return imgParts.map((p) => {
+      const cfg = showcaseConfigs[p.id] || makeDefaultShowcaseConfig('featured');
+      return {
+        id: p.id,
+        label: p.title,
+        mode: cfg.mode,
+        hasCustomFile: Boolean(cfg.fgFile),
+      };
+    });
+  }, [detectedParts, showcaseConfigs, activeShowcaseId]);
+
   const handleRunExport = async () => {
     setIsExporting(true);
     try {
+      const cfg = activeShowcaseConfig;
       const fd = new FormData();
-      fd.append('mode', showcaseMode);
-      fd.append('blend_mode', blendMode);
+      fd.append('mode', cfg.mode);
+      fd.append('blend_mode', cfg.blendMode);
       fd.append('export_format', exportFormat);
-      fd.append('height', String(height));
-      fd.append('fg_scale', String(fgScale));
-      fd.append('fg_offset_x', String(fgOffsetX));
-      fd.append('fg_offset_y', String(fgOffsetY));
-      fd.append('enable_cutout', String(enableCutout));
-      fd.append('light_wrap', String(lightWrap));
-      fd.append('color_match', String(colorMatch));
+      fd.append('height', String(cfg.height));
+      fd.append('fg_scale', String(cfg.fgScale));
+      fd.append('fg_offset_x', String(cfg.fgOffsetX));
+      fd.append('fg_offset_y', String(cfg.fgOffsetY));
+      fd.append('enable_cutout', String(cfg.enableCutout));
+      fd.append('light_wrap', String(cfg.lightWrap));
+      fd.append('color_match', String(cfg.colorMatch));
       fd.append('patch_hex21', String(patchHex21));
       fd.append('add_particles', String(addParticles));
+      fd.append('workshop_spacer_100px', String(workshopSpacer100px));
+      fd.append('export_avatar', String(includeAvatar184 || avatarMatchBg || Boolean(avatarFile)));
+      fd.append('avatar_match_bg', String(avatarMatchBg));
+      fd.append('avatar_scale', String(avatarScale));
+      fd.append('avatar_offset_x', String(avatarOffsetX));
+      fd.append('avatar_offset_y', String(avatarOffsetY));
       fd.append('preset_id', selectedPresetId);
       fd.append('background_url', profile.background_url || '');
       fd.append('steam_id', profile.steam_id || 'unknown');
       fd.append('summary_bbcode', summaryBbcode);
-      if (fgFile) fd.append('foreground_file', fgFile);
+      if (customInfoBox.enabled) {
+        fd.append('info_box_title', customInfoBox.title);
+        fd.append('info_box_body', customInfoBox.body);
+      }
+      if (cfg.fgFile) fd.append('foreground_file', cfg.fgFile);
       if (bgFile) fd.append('background_file', bgFile);
+      if (avatarFile) fd.append('avatar_file', avatarFile);
 
       const res = await composeAndExport(fd);
       setExportResult(res);
+      const slotPreviews = res.previews.filter((p) => p.id !== 'avatar_184');
+      setComposedPreviewsBySlot((prev) => ({ ...prev, [activeShowcaseId]: slotPreviews }));
+      const avPreview = res.previews.find((p) => p.id === 'avatar_184');
+      if (avPreview) {
+        setAvatarOverrideUrl(avPreview.data_url);
+      }
     } catch (err) {
       alert(err instanceof Error ? err.message : '导出失败');
     } finally {
@@ -301,10 +553,9 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#090a0f] text-slate-100">
-      {/* 1. 最左侧主应用导航分栏 (App Sidebar) */}
+      {/* 1. 最左侧主应用导航分栏 */}
       <aside className="w-[216px] shrink-0 border-r border-white/[0.07] bg-[#0c0e14] flex flex-col justify-between">
         <div>
-          {/* 品牌标识 */}
           <div className="h-14 px-4 flex items-center gap-2.5 border-b border-white/[0.07]">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-cyan-400 p-[1px]">
               <div className="w-full h-full rounded-[11px] bg-[#0c0e14] flex items-center justify-center">
@@ -313,25 +564,31 @@ export default function App() {
             </div>
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">Steam Studio</div>
-              <div className="text-[10px] text-slate-500">AI 个人资料主题平台</div>
+              <div className="text-[10px] text-slate-500">全槽位个人资料 DIY</div>
             </div>
           </div>
 
-          {/* 主分栏导航 */}
           <nav className="p-3 space-y-1">
             <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               工作区
             </div>
             <button
               onClick={() => setNavPage('studio')}
-              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
+              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition cursor-pointer ${
                 navPage === 'studio'
                   ? 'bg-white/[0.1] text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
               }`}
             >
-              <Palette className={`w-4 h-4 ${navPage === 'studio' ? 'text-indigo-400' : ''}`} />
-              <span>DIY 工作台</span>
+              <span className="flex items-center gap-2.5">
+                <Palette className={`w-4 h-4 ${navPage === 'studio' ? 'text-indigo-400' : ''}`} />
+                <span>DIY 工作台</span>
+              </span>
+              {modifiedPartIds.size > 0 && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                  {modifiedPartIds.size}
+                </span>
+              )}
             </button>
 
             <button
@@ -366,16 +623,17 @@ export default function App() {
           </nav>
         </div>
 
-        {/* 底部：当前导入账号状态 + 登录卡片 */}
         <div className="p-3 border-t border-white/[0.07] space-y-2.5">
           {mirrorUrl && (
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5 flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-white/10 overflow-hidden shrink-0">
-                {profile.avatar_url && <img src={profile.avatar_url} alt="av" className="w-full h-full object-cover" />}
+                {(avatarOverrideUrl || profile.avatar_url) && (
+                  <img src={avatarOverrideUrl || profile.avatar_url} alt="av" className="w-full h-full object-cover" />
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-medium text-white truncate flex items-center gap-1">
-                  {profile.persona_name}
+                  {overridePersonaName || profile.persona_name}
                   <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
                 </div>
                 <div className="text-[10px] text-slate-500">Lv.{profile.level} · 已连接镜像</div>
@@ -412,9 +670,8 @@ export default function App() {
         </div>
       </aside>
 
-      {/* 2. 右侧主内容区（按主导航切换独立视图） */}
+      {/* 2. 右侧主内容区 */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* 顶栏：仅在 DIY 工作台显示 Steam 链接导入条 */}
         {navPage === 'studio' && (
           <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#0e1017]/95 px-5 flex items-center justify-between gap-4">
             <div className="text-xs font-semibold text-slate-200 shrink-0">DIY 实时预览工作台</div>
@@ -426,7 +683,7 @@ export default function App() {
                   type="text"
                   value={steamQuery}
                   onChange={(e) => setSteamQuery(e.target.value)}
-                  placeholder="粘贴自己或别人的 Steam 主页链接 / SteamID64，导入实时预览并识别每个组件来源..."
+                  placeholder="粘贴 Steam 主页链接 / SteamID64，自动识别全部展柜、头像、主题与徽章..."
                   className="w-full h-9 pl-8 pr-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.07] border border-white/[0.08] focus:border-indigo-400/60 text-xs text-slate-100 placeholder:text-slate-500 outline-none transition"
                 />
               </div>
@@ -441,7 +698,7 @@ export default function App() {
             </form>
 
             <div className="text-[11px] text-slate-500 hidden xl:block">
-              点击画面任意模块自动区分 <span className="text-amber-300">商店购买</span> / <span className="text-emerald-300">自定义 DIY</span>
+              支持 5 大图片展柜 · 头像联动 · 6 套主题/透明 · 信息框 · 迷你资料卡
             </div>
           </header>
         )}
@@ -452,11 +709,9 @@ export default function App() {
           </div>
         )}
 
-        {/* 主视图内容 */}
         <div className="flex-1 min-h-0">
           {navPage === 'studio' && (
             <div className="h-full flex">
-              {/* 中间宽阔的 1:1 实时预览画布 */}
               <main className="flex-1 min-w-0 min-h-0">
                 <LiveSteamFrame
                   mirrorUrl={mirrorUrl}
@@ -464,87 +719,103 @@ export default function App() {
                   presetBg={currentPreset}
                   customBgUrl={customBgUrl}
                   overrideBgGradient={overrideBgGradient}
+                  bgFitMode={bgFitMode}
+                  themeId={themeId}
+                  overridePersonaName={overridePersonaName}
                   overrideSummary={overrideSummary}
-                  showcaseMode={showcaseMode}
-                  blendMode={blendMode}
-                  height={height}
-                  fgPreviewUrl={fgPreviewUrl}
-                  fgScale={fgScale}
-                  fgOffsetX={fgOffsetX}
-                  fgOffsetY={fgOffsetY}
-                  composedPreviews={exportResult?.previews || []}
                   summaryBbcode={summaryBbcode}
+                  avatarOverrideUrl={avatarOverrideUrl}
+                  avatarMatchBg={avatarMatchBg}
+                  avatarScale={avatarScale}
+                  avatarOffsetX={avatarOffsetX}
+                  avatarOffsetY={avatarOffsetY}
+                  avatarFrameOverrideUrl={avatarFrameOverrideUrl}
+                  avatarFramePreset={avatarFramePreset}
+                  customInfoBox={customInfoBox}
+                  showcaseConfigs={showcaseConfigs}
+                  activeShowcaseId={activeShowcaseId}
+                  composedPreviewsBySlot={composedPreviewsBySlot}
                   previewZoom={previewZoom}
                   selectedPartId={selectedPartId}
                   onPartsDetected={handlePartsDetected}
                   onElementSelected={handleElementSelected}
                   onZoomChange={setPreviewZoom}
-                  onResetOverrides={() => {
-                    setFgFile(null);
-                    setFgPreviewUrl(null);
-                    setBgFile(null);
-                    setCustomBgUrl(null);
-                    setOverrideBgGradient(null);
-                    setOverrideSummary(false);
-                    setExportResult(null);
-                    setActiveThemeId(null);
-                  }}
+                  onOpenMiniProfile={() => setMiniProfileOpen(true)}
+                  onResetOverrides={resetAllOverrides}
                 />
               </main>
 
-              {/* 右侧：智能元素检查器 & 针对性编辑面板 */}
-              <aside className="w-[348px] shrink-0 border-l border-white/[0.07] bg-[#0e1017]">
+              <aside className="w-[360px] shrink-0 border-l border-white/[0.07] bg-[#0e1017]">
                 <ElementInspector
                   parts={detectedParts}
                   selectedPartId={selectedPartId}
-                  onSelectPart={(id) => setSelectedPartId(id)}
-                  showcaseMode={showcaseMode}
-                  onShowcaseModeChange={(m) => {
-                    setShowcaseMode(m);
-                    setExportResult(null);
-                  }}
-                  blendMode={blendMode}
-                  onBlendModeChange={(m) => {
-                    setBlendMode(m);
-                    setExportResult(null);
-                  }}
-                  height={height}
-                  onHeightChange={setHeight}
-                  fgFile={fgFile}
-                  onFgChange={handleFgChange}
-                  onClearFg={() => {
-                    setFgFile(null);
-                    setFgPreviewUrl(null);
-                    setExportResult(null);
-                  }}
+                  onSelectPart={handleSelectPart}
+                  activeShowcaseId={activeShowcaseId}
+                  activeShowcaseConfig={activeShowcaseConfig}
+                  modifiedPartIds={modifiedPartIds}
+                  onUpdateShowcaseConfig={updateShowcaseConfig}
+                  onShowcaseFgChange={handleShowcaseFgChange}
+                  onClearShowcaseFg={handleClearShowcaseFg}
+                  presets={presets}
+                  selectedPresetId={selectedPresetId}
                   bgFile={bgFile}
+                  overrideBgGradient={overrideBgGradient}
+                  bgFitMode={bgFitMode}
+                  onBgFitModeChange={setBgFitMode}
                   onBgChange={handleBgChange}
+                  onSelectPresetBg={(p) => {
+                    setSelectedPresetId(p.id);
+                    setBgFile(null);
+                    setCustomBgUrl(null);
+                    setOverrideBgGradient(p.css_gradient);
+                    setExportResult(null);
+                  }}
                   onClearBg={() => {
                     setBgFile(null);
                     setCustomBgUrl(null);
                     setOverrideBgGradient(null);
+                    setBgFitMode('original');
                     setExportResult(null);
                   }}
-                  onResetAll={() => {
-                    setFgFile(null);
-                    setFgPreviewUrl(null);
-                    setBgFile(null);
-                    setCustomBgUrl(null);
-                    setOverrideBgGradient(null);
-                    setExportResult(null);
+                  themeId={themeId}
+                  onThemeChange={setThemeId}
+                  avatarFile={avatarFile}
+                  avatarMatchBg={avatarMatchBg}
+                  avatarScale={avatarScale}
+                  avatarOffsetX={avatarOffsetX}
+                  avatarOffsetY={avatarOffsetY}
+                  onAvatarChange={handleAvatarChange}
+                  onAvatarMatchBgChange={(v) => {
+                    setAvatarMatchBg(v);
+                    if (v) setIncludeAvatar184(true);
                   }}
-                  fgScale={fgScale}
-                  onFgScaleChange={setFgScale}
-                  fgOffsetX={fgOffsetX}
-                  onFgOffsetXChange={setFgOffsetX}
-                  fgOffsetY={fgOffsetY}
-                  onFgOffsetYChange={setFgOffsetY}
-                  enableCutout={enableCutout}
-                  onEnableCutoutChange={setEnableCutout}
-                  lightWrap={lightWrap}
-                  onLightWrapChange={setLightWrap}
-                  colorMatch={colorMatch}
-                  onColorMatchChange={setColorMatch}
+                  onAvatarScaleChange={setAvatarScale}
+                  onAvatarOffsetXChange={setAvatarOffsetX}
+                  onAvatarOffsetYChange={setAvatarOffsetY}
+                  onClearAvatar={() => {
+                    setAvatarFile(null);
+                    setAvatarOverrideUrl(null);
+                    setAvatarMatchBg(false);
+                    setAvatarScale(1.0);
+                    setAvatarOffsetX(0);
+                    setAvatarOffsetY(0);
+                  }}
+                  avatarFrameFile={avatarFrameFile}
+                  avatarFramePreset={avatarFramePreset}
+                  onAvatarFrameChange={handleAvatarFrameChange}
+                  onAvatarFramePresetChange={(p) => {
+                    setAvatarFrameFile(null);
+                    setAvatarFrameOverrideUrl(null);
+                    setAvatarFramePreset(p);
+                  }}
+                  onClearAvatarFrame={() => {
+                    setAvatarFrameFile(null);
+                    setAvatarFrameOverrideUrl(null);
+                    setAvatarFramePreset('original');
+                  }}
+                  personaName={profile.persona_name}
+                  overridePersonaName={overridePersonaName}
+                  onOverridePersonaNameChange={setOverridePersonaName}
                   bioTemplates={bioTemplates}
                   summaryBbcode={summaryBbcode}
                   overrideSummary={overrideSummary}
@@ -556,6 +827,11 @@ export default function App() {
                     setOverrideSummary(false);
                     setSummaryBbcode(originalSummaryText);
                   }}
+                  infoBoxTemplates={infoBoxTemplates}
+                  customInfoBox={customInfoBox}
+                  onCustomInfoBoxChange={(patch) => setCustomInfoBox((prev) => ({ ...prev, ...patch }))}
+                  onOpenMiniProfile={() => setMiniProfileOpen(true)}
+                  onResetAll={resetAllOverrides}
                   onJumpToExport={() => setNavPage('sync')}
                 />
               </aside>
@@ -577,19 +853,28 @@ export default function App() {
             <div className="h-full overflow-y-auto studio-canvas-bg">
               <div className="max-w-2xl mx-auto px-6 py-10 space-y-6">
                 <div>
-                  <h1 className="text-xl font-semibold text-white">导出 ≤5MiB 素材包 & 一键同步到 Steam</h1>
+                  <h1 className="text-xl font-semibold text-white">全套合规素材包导出 & Steam 同步</h1>
                   <p className="text-xs text-slate-400 mt-1">
-                    自动按 2026-12 Steam 硬规（精选 630px / 双联 506+9+100px，≤5 MiB）压制，并通过 MV3 插件在你的已登录页面完成长图上传与简介回填。
+                    支持精选 630px、双联 506+9+100px、创意工坊 5×150px、截图 506+3×100px、指南 4×150px（≤2MiB）、184×184 联动头像与自定义信息框文本打包。
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#10121a] border border-white/[0.08] p-6">
                   <SyncExportPanel
+                    exportTargets={exportTargets}
+                    selectedTargetId={activeShowcaseId}
+                    onSelectTargetId={(id) => setActiveShowcaseId(id)}
+                    activeShowcaseMode={activeShowcaseConfig.mode}
                     exportFormat={exportFormat}
                     onExportFormatChange={setExportFormat}
                     patchHex21={patchHex21}
                     onPatchHex21Change={setPatchHex21}
                     addParticles={addParticles}
                     onAddParticlesChange={setAddParticles}
+                    workshopSpacer100px={workshopSpacer100px}
+                    onWorkshopSpacer100pxChange={setWorkshopSpacer100px}
+                    includeAvatar184={includeAvatar184}
+                    onIncludeAvatar184Change={setIncludeAvatar184}
+                    includeCustomInfoBox={customInfoBox.enabled}
                     isExporting={isExporting}
                     onRunExport={handleRunExport}
                     result={exportResult}
@@ -601,10 +886,21 @@ export default function App() {
         </div>
       </div>
 
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={(u) => setCurrentUser(u)}
+      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} onSuccess={(u) => setCurrentUser(u)} />
+
+      <MiniProfileModal
+        open={miniProfileOpen}
+        onClose={() => setMiniProfileOpen(false)}
+        profile={profile}
+        displayName={overridePersonaName || profile.persona_name}
+        avatarUrl={avatarOverrideUrl}
+        avatarFrameUrl={avatarFrameOverrideUrl}
+        avatarFramePreset={avatarFramePreset}
+        miniBgUrl={miniBgUrl}
+        fallbackBgUrl={customBgUrl}
+        presetBg={currentPreset}
+        onMiniBgChange={handleMiniBgChange}
+        onClearMiniBg={() => setMiniBgUrl(null)}
       />
     </div>
   );

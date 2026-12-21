@@ -69,6 +69,54 @@ BIO_TEMPLATES: list[dict[str, Any]] = [
     },
 ]
 
+CUSTOM_INFO_BOX_TEMPLATES: list[dict[str, Any]] = [
+    {
+        "id": "info-aesthetic-card",
+        "name": "高颜值个人名片 + 社交导航",
+        "category": "名片 / 审美",
+        "title": "✦ ABOUT ME // PROFILE CARD",
+        "body": (
+            "[h1]WELCOME TO MY STEAM SPACE[/h1]\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "◈ [b]常驻游戏：[/b]CS2 · Cyberpunk 2077 · Elden Ring · 独立精品\n"
+            "◈ [b]外设装备：[/b]4K OLED 240Hz · 客制化机械键盘 · 轻量无线鼠\n"
+            "◈ [b]加好友须知：[/b]开黑/交流美化欢迎留言，不接陌生库存交易\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "[i]“Play slow, frame every scene.”[/i]  ·  [spoiler]找到彩蛋了？留言打个招呼吧[/spoiler]"
+        ),
+    },
+    {
+        "id": "info-pc-specs",
+        "name": "硬核主机配置清单（极客风）",
+        "category": "硬件 / 极客",
+        "title": "⚙ RIG & PERIPHERALS",
+        "body": (
+            "[code]\n"
+            "CPU   :: AMD Ryzen 9 / Apple Silicon\n"
+            "GPU   :: RTX 4090 / 5080\n"
+            "RAM   :: 64GB DDR5 6000MHz\n"
+            "DISP  :: 32\" 4K 240Hz OLED\n"
+            "AUDIO :: Open-Back Studio Headphones\n"
+            "[/code]\n"
+            "[b]当前状态：[/b]全成就猎人 / Steam 主页美化玩家"
+        ),
+    },
+    {
+        "id": "info-progress-bars",
+        "name": "进度条 + 个人属性面板",
+        "category": "二次元 / 像素进度条",
+        "title": "◈ PLAYER STATS & STATUS",
+        "body": (
+            "[h1]SYSTEM STATUS // ONLINE[/h1]\n"
+            "FPS 枪法　　████████░░  80%\n"
+            "剧情沉浸　　██████████ 100%\n"
+            "摸鱼强度　　█████████░  92%\n"
+            "库存吃灰　　██████████ 100%\n\n"
+            "[quote=今日心情]在星云背景与长图展柜之间反复微调 1px 的强迫症患者。[/quote]"
+        ),
+    },
+]
+
 
 def compile_and_validate_bbcode(raw_text: str) -> dict[str, Any]:
     """校验 Steam BBCode 标签配对与字符/UTF-8 字节长度。"""

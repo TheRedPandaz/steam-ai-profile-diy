@@ -21,6 +21,14 @@ export interface BioTemplate {
   notice?: string;
 }
 
+export interface InfoBoxTemplate {
+  id: string;
+  name: string;
+  category: string;
+  title: string;
+  body: string;
+}
+
 export interface ExportFileInfo {
   id: string;
   label: string;
@@ -29,8 +37,10 @@ export interface ExportFileInfo {
   height: number;
   format: 'png' | 'gif';
   bytes: number;
+  max_bytes?: number;
   within_5mb: boolean;
   trailer_patched: boolean;
+  spacer_patched?: boolean;
   download_url: string;
   sha256: string;
 }
@@ -76,6 +86,7 @@ export interface ComposeExportResponse {
 export async function fetchPresets(): Promise<{
   backgrounds: PresetBackground[];
   bio_templates: BioTemplate[];
+  info_box_templates?: InfoBoxTemplate[];
 }> {
   const res = await fetch('/api/presets');
   if (!res.ok) throw new Error('加载预设失败');
@@ -195,7 +206,7 @@ export interface CommunityTheme {
     background_hint?: string;
   };
   showcase: {
-    mode: 'featured' | 'artwork_dual';
+    mode: 'featured' | 'artwork_dual' | 'workshop_5' | 'screenshot_4' | 'guide_4';
     blend_mode: 'baked' | 'transparent';
     height: number;
     export_format: 'png' | 'gif';
