@@ -160,20 +160,21 @@ export default function App() {
     if (!q) return;
     setImportLoading(true);
     setImportError('');
+    // 先立即拉起真实 Steam 镜像 iframe，避免等待元数据接口阻塞预览
+    setMirrorUrl(q);
+    setDetectedParts([]);
+    setSelectedPartId(null);
+    setOverrideBgGradient(null);
+    setOverrideSummary(false);
+    setCustomBgUrl(null);
+    setBgFile(null);
+    setExportResult(null);
+    setNavPage('studio');
     try {
       const snap = await importSteamProfile(q);
       setProfile(snap);
-      setMirrorUrl(q);
-      setDetectedParts([]);
-      setSelectedPartId(null);
-      setOverrideBgGradient(null);
-      setOverrideSummary(false);
-      setCustomBgUrl(null);
-      setBgFile(null);
-      setExportResult(null);
-      setNavPage('studio');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '导入失败');
+      setImportError(err instanceof Error ? err.message : '元数据补充失败（真实镜像仍可预览）');
     } finally {
       setImportLoading(false);
     }

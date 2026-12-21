@@ -501,7 +501,7 @@ async def fetch_steam_profile_mirror_html(raw_query: str) -> HTMLResponse:
     if "<head>" in page_html.lower():
         page_html = re.sub(
             r"(<head[^>]*>)",
-            r'\1<base href="https://steamcommunity.com/" target="_self">',
+            lambda m: m.group(1) + '<base href="https://steamcommunity.com/" target="_self">',
             page_html,
             count=1,
             flags=re.I,
@@ -510,7 +510,13 @@ async def fetch_steam_profile_mirror_html(raw_query: str) -> HTMLResponse:
         page_html = '<base href="https://steamcommunity.com/" target="_self">' + page_html
 
     if "</body>" in page_html.lower():
-        page_html = re.sub(r"(</body>)", MIRROR_BRIDGE_SCRIPT + r"\1", page_html, count=1, flags=re.I)
+        page_html = re.sub(
+            r"(</body>)",
+            lambda m: MIRROR_BRIDGE_SCRIPT + m.group(1),
+            page_html,
+            count=1,
+            flags=re.I,
+        )
     else:
         page_html += MIRROR_BRIDGE_SCRIPT
 

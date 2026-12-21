@@ -49,8 +49,12 @@ def normalize_steam_url(raw_input: str) -> str:
     value = raw_input.strip()
     if not value:
         raise ValueError("请输入 Steam 个人资料链接、SteamID64 或自定义 ID")
+    # 剥离 URL 里的 ?query 和 #hash，避免拼接 /?l=schinese 时产生非法 URL
+    value = value.split("#", 1)[0].split("?", 1)[0].strip().rstrip("/")
     if value.startswith("http://") or value.startswith("https://"):
-        return value.rstrip("/")
+        # 去掉末尾多余的 /home 等子路径
+        m = re.match(r"^(https?://steamcommunity\.com/(?:profiles/\d{17}|id/[^/]+))", value, re.I)
+        return m.group(1) if m else value
     if re.fullmatch(r"\d{17}", value):
         return f"https://steamcommunity.com/profiles/{value}"
     cleaned = value.strip("/")
