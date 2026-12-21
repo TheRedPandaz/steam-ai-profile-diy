@@ -9,6 +9,7 @@ import {
   Layers,
   MousePointerClick,
   Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 import type { ShowcaseMode } from '@steam-diy/steam-specs';
 import type { BioTemplate } from '../lib/api';
@@ -41,8 +42,11 @@ interface ElementInspectorProps {
   onHeightChange: (h: number) => void;
   fgFile: File | null;
   onFgChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onClearFg: () => void;
   bgFile: File | null;
   onBgChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onClearBg: () => void;
+  onResetAll: () => void;
   fgScale: number;
   onFgScaleChange: (v: number) => void;
   fgOffsetX: number;
@@ -74,8 +78,11 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
   onHeightChange,
   fgFile,
   onFgChange,
+  onClearFg,
   bgFile,
   onBgChange,
+  onClearBg,
+  onResetAll,
   fgScale,
   onFgScaleChange,
   fgOffsetX,
@@ -229,9 +236,22 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
           </section>
         ) : (
           <section className="space-y-4 pt-2 border-t border-white/[0.07]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-indigo-400" />
-              展柜与背景 DIY 替换
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                展柜与背景 DIY 替换
+              </div>
+              {(fgFile || bgFile) && (
+                <button
+                  type="button"
+                  onClick={onResetAll}
+                  className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] transition cursor-pointer"
+                  title="同时恢复原展柜与原背景"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  全部回退
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-2 p-1 rounded-xl bg-black/40 border border-white/[0.06]">
@@ -272,31 +292,73 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
               </button>
             </div>
 
-            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-indigo-400/50 cursor-pointer transition">
-              <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-300 flex items-center justify-center shrink-0">
-                <Upload className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-slate-100 truncate">
-                  {fgFile ? fgFile.name : '上传角色立绘替换当前展柜'}
+            <div className="flex items-center gap-1.5">
+              <label className="flex-1 min-w-0 flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-indigo-400/50 cursor-pointer transition">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-300 flex items-center justify-center shrink-0">
+                  <Upload className="w-4 h-4" />
                 </div>
-                <div className="text-[10px] text-slate-500">上传即刻实时覆盖到画布</div>
-              </div>
-              <input type="file" accept="image/*" onChange={onFgChange} className="hidden" />
-            </label>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-slate-100 truncate">
+                    {fgFile ? fgFile.name : '上传角色立绘替换当前展柜'}
+                  </div>
+                  <div className="text-[10px] text-slate-500">上传即刻实时覆盖到画布</div>
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    onFgChange(e);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {fgFile && (
+                <button
+                  type="button"
+                  onClick={onClearFg}
+                  className="h-[54px] px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 hover:text-rose-200 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition shrink-0 cursor-pointer"
+                  title="回退为原 Steam 展柜图"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  回退
+                </button>
+              )}
+            </div>
 
-            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.06] cursor-pointer transition">
-              <div className="w-8 h-8 rounded-lg bg-white/[0.05] text-slate-400 flex items-center justify-center shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs text-slate-300 truncate">
-                  {bgFile ? bgFile.name : '覆盖自定义背景图（可选）'}
+            <div className="flex items-center gap-1.5">
+              <label className="flex-1 min-w-0 flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.06] hover:border-indigo-400/40 cursor-pointer transition">
+                <div className="w-8 h-8 rounded-lg bg-white/[0.05] text-slate-400 flex items-center justify-center shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
                 </div>
-                <div className="text-[10px] text-slate-500">默认沿用目标 Steam 原背景</div>
-              </div>
-              <input type="file" accept="image/*" onChange={onBgChange} className="hidden" />
-            </label>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs text-slate-300 truncate">
+                    {bgFile ? bgFile.name : '覆盖自定义背景图（可选）'}
+                  </div>
+                  <div className="text-[10px] text-slate-500">默认沿用目标 Steam 原背景</div>
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    onBgChange(e);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {bgFile && (
+                <button
+                  type="button"
+                  onClick={onClearBg}
+                  className="h-[54px] px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 hover:text-rose-200 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition shrink-0 cursor-pointer"
+                  title="回退为原 Steam 背景"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  回退
+                </button>
+              )}
+            </div>
 
             <div className="space-y-3 pt-2 border-t border-white/[0.06]">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">

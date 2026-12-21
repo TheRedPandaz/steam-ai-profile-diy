@@ -497,8 +497,27 @@ export default function App() {
                   onHeightChange={setHeight}
                   fgFile={fgFile}
                   onFgChange={handleFgChange}
+                  onClearFg={() => {
+                    setFgFile(null);
+                    setFgPreviewUrl(null);
+                    setExportResult(null);
+                  }}
                   bgFile={bgFile}
                   onBgChange={handleBgChange}
+                  onClearBg={() => {
+                    setBgFile(null);
+                    setCustomBgUrl(null);
+                    setOverrideBgGradient(null);
+                    setExportResult(null);
+                  }}
+                  onResetAll={() => {
+                    setFgFile(null);
+                    setFgPreviewUrl(null);
+                    setBgFile(null);
+                    setCustomBgUrl(null);
+                    setOverrideBgGradient(null);
+                    setExportResult(null);
+                  }}
                   fgScale={fgScale}
                   onFgScaleChange={setFgScale}
                   fgOffsetX={fgOffsetX}
