@@ -271,15 +271,15 @@ MIRROR_BRIDGE_SCRIPT = r"""
         originLabel: 'Steam 集换式卡牌 / 市场合成徽章',
         appId: badgeAppId,
         marketUrl: badgeAppId
-          ? 'https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_' + badgeAppId + '&category_753_cardborder%5B%5D=tag_cardborder_0'
-          : 'https://steamcommunity.com/market/search?appid=753&q=' + encodeURIComponent(badgeRealName || 'Trading Card'),
-        shopUrl: badgeAppId
           ? 'https://steamcommunity.com/my/gamecards/' + badgeAppId + '/'
           : 'https://steamcommunity.com/my/badges/',
+        shopUrl: badgeAppId
+          ? 'https://www.steamcardexchange.net/index.php?gamepage-appid-' + badgeAppId
+          : 'https://steamcommunity.com/market/search?appid=753&category_753_item_class%5B%5D=tag_item_class_2',
         assetUrl: bImg ? bImg.src : '',
         textPreview: badgeRealName,
         editable: false,
-        hint: '徽章通过收集该游戏的集换式卡牌合成获得；点击下方按钮可直接跳转到 Steam 社区市场该游戏的卡牌列表购买合成。',
+        hint: '打开 Steam 官方游戏徽章页后，点击页面上的「在市场上购买剩余卡牌」即可一键批量买齐整套卡牌合成该徽章（比市场盲搜 100% 更准）。',
       };
     }
 

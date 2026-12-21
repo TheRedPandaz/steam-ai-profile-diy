@@ -265,18 +265,18 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
 
             <p className="text-[11px] text-slate-400 leading-relaxed">{activePart.hint}</p>
 
-            {/* 精准直达 Steam 市场 / 点数商店按钮 */}
+            {/* 精准直达 Steam 市场 / 徽章批量买卡 / 点数商店按钮 */}
             <div className="space-y-1.5">
-              {(activePart.marketUrl || (activePart.id === 'badge' && activeResolved?.market_cards_url)) && (
+              {activePart.marketUrl && (
                 <a
-                  href={activePart.marketUrl || activeResolved?.market_cards_url}
+                  href={activePart.marketUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-medium text-emerald-200 flex items-center justify-center gap-1.5 transition"
                 >
                   <Store className="w-3.5 h-3.5" />
                   {activePart.id === 'badge'
-                    ? '在 Steam 社区市场购买对应卡牌合成'
+                    ? '打开 Steam 徽章页（一键批量买卡合成）'
                     : '在 Steam 社区市场搜索同款背景'}
                   <ExternalLink className="w-3 h-3" />
                 </a>
@@ -289,7 +289,7 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
                   className="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-medium text-amber-200 flex items-center justify-center gap-1.5 transition"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
-                  {activePart.id === 'badge' ? '查看该游戏徽章详情与合成进度' : '前往 Steam 点数商店查看同款'}
+                  {activePart.id === 'badge' ? '在 SteamCardExchange 查看全等级徽章与市价' : '前往 Steam 点数商店查看同款'}
                   <ExternalLink className="w-3 h-3" />
                 </a>
               )}
