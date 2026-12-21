@@ -1,19 +1,63 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
+  body {
+    background-color: #090a0f;
+    color: #eceef2;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
   }
 }
 
+/* Figma / Linear 风格微点阵画布底纹 */
+.studio-canvas-bg {
+  background-color: #090a0f;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* 精致的 Studio 滑块 */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #090a0f;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
 .steam-glass-card {
-  background: linear-gradient(180deg, rgba(28, 18, 42, 0.52) 0%, rgba(18, 14, 28, 0.62) 100%);
-  backdrop-filter: blur(10px);
+  background: linear-gradient(180deg, rgba(24, 18, 36, 0.42) 0%, rgba(14, 12, 22, 0.56) 100%);
+  backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .steam-opaque-card {
-  background: linear-gradient(180deg, rgba(24, 29, 38, 0.94) 0%, rgba(16, 20, 27, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(22, 26, 34, 0.94) 0%, rgba(15, 18, 24, 0.97) 100%);
   border: 1px solid rgba(255, 255, 255, 0.06);
 }

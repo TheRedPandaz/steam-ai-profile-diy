@@ -32,6 +32,7 @@ from .image_pipeline import compose_showcase_slices, generate_synthetic_backgrou
 from .media_exporter import export_slices_bundle
 from .models import User
 from .steam_importer import PRESET_BACKGROUNDS, import_steam_profile
+from .steam_mirror import fetch_steam_profile_mirror_html
 from .sync_jobs import create_sync_job, get_sync_job, update_sync_job
 from .theme_workshop import get_theme_by_id, list_all_themes, save_community_theme, toggle_theme_like
 
@@ -226,6 +227,15 @@ async def api_like_theme(
 async def api_import_steam(req: ImportRequest) -> dict[str, Any]:
     try:
         return await import_steam_profile(req.query)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/steam/mirror")
+async def api_steam_mirror(url: str):
+    """将真实 Steam 个人资料页 1:1 框在工作台 iframe 中预览，并支持 postMessage 实时热更新展柜/背景/简介。"""
+    try:
+        return await fetch_steam_profile_mirror_html(url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
