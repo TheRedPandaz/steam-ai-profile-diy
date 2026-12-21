@@ -37,6 +37,12 @@ import { MiniProfileModal } from './components/MiniProfileModal';
 
 type NavPage = 'studio' | 'workshop' | 'sync';
 
+const FEATURED_REFERENCE_PROFILES = [
+  { label: 'ntrue', tag: '5连工坊+透明', url: 'https://steamcommunity.com/id/ntrue' },
+  { label: 'stuff', tag: '双联+多展柜', url: 'https://steamcommunity.com/profiles/76561198088300620' },
+  { label: 'Apr', tag: '极简暗黑', url: 'https://steamcommunity.com/id/Apr48' },
+];
+
 const DEFAULT_PROFILE: ProfileSnapshot = {
   steam_id: '76561198870858542',
   persona_name: 'Zero./gg',
@@ -103,8 +109,9 @@ export default function App() {
   // 元素识别与选中状态
   const [detectedParts, setDetectedParts] = useState<DetectedSteamPart[]>([]);
   const [selectedPartId, setSelectedPartId] = useState<string | null>('showcase_default');
+  const [scrollRequestNonce, setScrollRequestNonce] = useState<number>(0);
 
-  // 多展柜独立 DIY 状态映射（每个展柜 slot 互不覆盖！）
+  // 多展柜独立 DIY 状态映射
   const [showcaseConfigs, setShowcaseConfigs] = useState<Record<string, ShowcaseSlotConfig>>({
     showcase_default: makeDefaultShowcaseConfig('featured'),
   });
@@ -140,8 +147,14 @@ export default function App() {
   const [overrideSummary, setOverrideSummary] = useState<boolean>(false);
   const [originalSummaryText, setOriginalSummaryText] = useState<string>(DEFAULT_PROFILE.summary_raw);
   const [summaryBbcode, setSummaryBbcode] = useState<string>(DEFAULT_PROFILE.summary_raw);
-  const [customInfoBox, setCustomInfoBox] = useState<{ enabled: boolean; title: string; body: string }>({
+  const [customInfoBox, setCustomInfoBox] = useState<{
+    enabled: boolean;
+    targetPartId: string;
+    title: string;
+    body: string;
+  }>({
     enabled: false,
+    targetPartId: 'custom_info_box',
     title: '✦ ABOUT ME // PROFILE CARD',
     body: '[h1]WELCOME TO MY STEAM SPACE[/h1]\n◈ [b]常驻游戏：[/b]CS2 · Cyberpunk 2077 · Elden Ring\n◈ [b]个性签名：[/b][i]星云之下，保持热爱。[/i]',
   });
@@ -200,7 +213,6 @@ export default function App() {
   const handlePartsDetected = useCallback((parts: DetectedSteamPart[]) => {
     setDetectedParts(parts);
 
-    // 为页面检测到的每个图像展柜初始化独立槽位配置（并按真实展柜类型预设 mode！）
     const imageParts = parts.filter((p) => p.showcaseKind === 'image_showcase');
     if (imageParts.length > 0) {
       setShowcaseConfigs((prev) => {
@@ -232,19 +244,42 @@ export default function App() {
     }
   }, []);
 
-  const handleSelectPart = useCallback((partId: string) => {
-    setSelectedPartId(partId);
-    if (partId.startsWith('showcase_')) {
-      setActiveShowcaseId(partId);
-      setShowcaseConfigs((prev) => (prev[partId] ? prev : { ...prev, [partId]: makeDefaultShowcaseConfig('featured') }));
-    }
-  }, []);
+  const syncSelectedPart = useCallback(
+    (partId: string, fromListClick: boolean) => {
+      setSelectedPartId(partId);
+      if (fromListClick) setScrollRequestNonce((n) => n + 1);
+
+      const targetPart = detectedParts.find((p) => p.id === partId);
+      if (targetPart?.showcaseKind === 'info_box' && partId !== 'custom_info_box') {
+        setCustomInfoBox((prev) =>
+          prev.targetPartId === partId
+            ? prev
+            : {
+                enabled: false,
+                targetPartId: partId,
+                title: targetPart.title.replace(/\s+#\d+$/, ''),
+                body: targetPart.textPreview || prev.body,
+              }
+        );
+        return;
+      }
+
+      if (targetPart?.showcaseKind === 'image_showcase' || (partId.startsWith('showcase_') && targetPart?.editable)) {
+        setActiveShowcaseId(partId);
+        const defMode = (targetPart?.defaultShowcaseMode && targetPart.defaultShowcaseMode !== 'custom_info_box'
+          ? targetPart.defaultShowcaseMode
+          : 'featured') as ShowcaseMode;
+        setShowcaseConfigs((prev) => (prev[partId] ? prev : { ...prev, [partId]: makeDefaultShowcaseConfig(defMode) }));
+      }
+    },
+    [detectedParts]
+  );
 
   const handleElementSelected = useCallback(
     (part: DetectedSteamPart) => {
-      handleSelectPart(part.id);
+      syncSelectedPart(part.id, false);
     },
-    [handleSelectPart]
+    [syncSelectedPart]
   );
 
   const activeShowcaseConfig = showcaseConfigs[activeShowcaseId] || makeDefaultShowcaseConfig('featured');
@@ -253,7 +288,6 @@ export default function App() {
     setShowcaseConfigs((prev) => {
       const cur = prev[partId] || makeDefaultShowcaseConfig('featured');
       const next = { ...cur, ...patch };
-      // 切换模式时自动调整到更合理的默认高度（若用户未手动拉过太极端值）
       if (patch.mode && patch.mode !== cur.mode && patch.height === undefined) {
         const defaultH: Record<ShowcaseMode, number> = {
           featured: 820,
@@ -320,15 +354,16 @@ export default function App() {
     setActiveThemeId(null);
   };
 
-  const handleImportSteam = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = steamQuery.trim();
+  const loadSteamUrl = async (rawQuery: string) => {
+    const q = rawQuery.trim();
     if (!q) return;
+    setSteamQuery(q);
     setImportLoading(true);
     setImportError('');
     setMirrorUrl(q);
     setDetectedParts([]);
     setSelectedPartId(null);
+    setScrollRequestNonce(0);
     setShowcaseConfigs({});
     setComposedPreviewsBySlot({});
     setBgFile(null);
@@ -346,7 +381,7 @@ export default function App() {
     setOverrideSummary(false);
     setOriginalSummaryText('');
     setSummaryBbcode('');
-    setCustomInfoBox((prev) => ({ ...prev, enabled: false }));
+    setCustomInfoBox((prev) => ({ ...prev, enabled: false, targetPartId: 'custom_info_box' }));
     setExportResult(null);
     setNavPage('studio');
     try {
@@ -357,6 +392,11 @@ export default function App() {
     } finally {
       setImportLoading(false);
     }
+  };
+
+  const handleImportSteam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await loadSteamUrl(steamQuery);
   };
 
   const applyThemeConfig = (theme: CommunityTheme) => {
@@ -448,7 +488,6 @@ export default function App() {
     setMiniBgUrl(URL.createObjectURL(file));
   };
 
-  // 计算已修改的模块集合，用于列表展示绿点提示
   const modifiedPartIds = useMemo(() => {
     const s = new Set<string>();
     Object.entries(showcaseConfigs).forEach(([id, cfg]) => {
@@ -459,7 +498,7 @@ export default function App() {
     if (avatarFile || avatarMatchBg) s.add('avatar');
     if (avatarFrameFile || avatarFramePreset !== 'original') s.add('avatar_frame');
     if (overrideSummary || overridePersonaName.trim()) s.add('summary');
-    if (customInfoBox.enabled) s.add('custom_info_box');
+    if (customInfoBox.enabled) s.add(customInfoBox.targetPartId || 'custom_info_box');
     return s;
   }, [
     showcaseConfigs,
@@ -474,9 +513,9 @@ export default function App() {
     overrideSummary,
     overridePersonaName,
     customInfoBox.enabled,
+    customInfoBox.targetPartId,
   ]);
 
-  // 供导出页选择的展柜目标列表
   const exportTargets = useMemo(() => {
     const imgParts = detectedParts.filter((p) => p.showcaseKind === 'image_showcase');
     if (imgParts.length === 0) {
@@ -554,7 +593,7 @@ export default function App() {
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#090a0f] text-slate-100">
       {/* 1. 最左侧主应用导航分栏 */}
-      <aside className="w-[216px] shrink-0 border-r border-white/[0.07] bg-[#0c0e14] flex flex-col justify-between">
+      <aside className="w-[208px] shrink-0 border-r border-white/[0.07] bg-[#0c0e14] flex flex-col justify-between">
         <div>
           <div className="h-14 px-4 flex items-center gap-2.5 border-b border-white/[0.07]">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-cyan-400 p-[1px]">
@@ -564,14 +603,11 @@ export default function App() {
             </div>
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">Steam Studio</div>
-              <div className="text-[10px] text-slate-500">全槽位个人资料 DIY</div>
+              <div className="text-[10px] text-slate-500">个人资料主题 DIY</div>
             </div>
           </div>
 
           <nav className="p-3 space-y-1">
-            <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              工作区
-            </div>
             <button
               onClick={() => setNavPage('studio')}
               className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition cursor-pointer ${
@@ -603,22 +639,16 @@ export default function App() {
               <span>导出与同步</span>
             </button>
 
-            <div className="px-2.5 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              社区与资源
-            </div>
             <button
               onClick={() => setNavPage('workshop')}
-              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
                 navPage === 'workshop'
                   ? 'bg-indigo-500/20 text-white border border-indigo-400/35'
                   : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
               }`}
             >
-              <span className="flex items-center gap-2.5">
-                <Store className={`w-4 h-4 ${navPage === 'workshop' ? 'text-indigo-300' : 'text-indigo-400/80'}`} />
-                <span>创意工坊 / 社区</span>
-              </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">逛社区</span>
+              <Store className={`w-4 h-4 ${navPage === 'workshop' ? 'text-indigo-300' : 'text-indigo-400/80'}`} />
+              <span>创意工坊 / 社区</span>
             </button>
           </nav>
         </div>
@@ -636,7 +666,7 @@ export default function App() {
                   {overridePersonaName || profile.persona_name}
                   <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
                 </div>
-                <div className="text-[10px] text-slate-500">Lv.{profile.level} · 已连接镜像</div>
+                <div className="text-[10px] text-slate-500">Lv.{profile.level} · 实时镜像</div>
               </div>
             </div>
           )}
@@ -664,7 +694,7 @@ export default function App() {
               className="w-full py-2 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-slate-100 flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <User className="w-3.5 h-3.5 text-indigo-300" />
-              登录 / 注册社区账号
+              登录 / 注册
             </button>
           )}
         </div>
@@ -673,9 +703,7 @@ export default function App() {
       {/* 2. 右侧主内容区 */}
       <div className="flex-1 min-w-0 flex flex-col">
         {navPage === 'studio' && (
-          <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#0e1017]/95 px-5 flex items-center justify-between gap-4">
-            <div className="text-xs font-semibold text-slate-200 shrink-0">DIY 实时预览工作台</div>
-
+          <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#0e1017]/95 px-4 flex items-center justify-between gap-3">
             <form onSubmit={handleImportSteam} className="flex-1 max-w-xl flex items-center gap-2">
               <div className="relative flex-1">
                 <Link2 className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -683,7 +711,7 @@ export default function App() {
                   type="text"
                   value={steamQuery}
                   onChange={(e) => setSteamQuery(e.target.value)}
-                  placeholder="粘贴 Steam 主页链接 / SteamID64，自动识别全部展柜、头像、主题与徽章..."
+                  placeholder="粘贴 Steam 主页链接 / SteamID64 加载实时镜像..."
                   className="w-full h-9 pl-8 pr-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.07] border border-white/[0.08] focus:border-indigo-400/60 text-xs text-slate-100 placeholder:text-slate-500 outline-none transition"
                 />
               </div>
@@ -697,8 +725,28 @@ export default function App() {
               </button>
             </form>
 
-            <div className="text-[11px] text-slate-500 hidden xl:block">
-              支持 5 大图片展柜 · 头像联动 · 6 套主题/透明 · 信息框 · 迷你资料卡
+            {/* 精选高颜值参考主页一键试看 */}
+            <div className="hidden lg:flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] text-slate-500 mr-0.5">精选参考：</span>
+              {FEATURED_REFERENCE_PROFILES.map((ref) => {
+                const isActive = mirrorUrl === ref.url;
+                return (
+                  <button
+                    key={ref.label}
+                    type="button"
+                    onClick={() => loadSteamUrl(ref.url)}
+                    className={`h-7 px-2.5 rounded-lg border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
+                      isActive
+                        ? 'bg-indigo-500/20 border-indigo-400/50 text-white font-medium'
+                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-slate-300'
+                    }`}
+                    title={`一键预览参考主页：${ref.url}`}
+                  >
+                    <span>{ref.label}</span>
+                    <span className="text-[10px] text-slate-500">{ref.tag}</span>
+                  </button>
+                );
+              })}
             </div>
           </header>
         )}
@@ -735,8 +783,10 @@ export default function App() {
                   showcaseConfigs={showcaseConfigs}
                   activeShowcaseId={activeShowcaseId}
                   composedPreviewsBySlot={composedPreviewsBySlot}
+                  modifiedCount={modifiedPartIds.size}
                   previewZoom={previewZoom}
                   selectedPartId={selectedPartId}
+                  scrollRequestNonce={scrollRequestNonce}
                   onPartsDetected={handlePartsDetected}
                   onElementSelected={handleElementSelected}
                   onZoomChange={setPreviewZoom}
@@ -745,11 +795,11 @@ export default function App() {
                 />
               </main>
 
-              <aside className="w-[360px] shrink-0 border-l border-white/[0.07] bg-[#0e1017]">
+              <aside className="w-[376px] shrink-0 border-l border-white/[0.07] bg-[#0e1017]">
                 <ElementInspector
                   parts={detectedParts}
                   selectedPartId={selectedPartId}
-                  onSelectPart={handleSelectPart}
+                  onSelectPart={(id) => syncSelectedPart(id, true)}
                   activeShowcaseId={activeShowcaseId}
                   activeShowcaseConfig={activeShowcaseConfig}
                   modifiedPartIds={modifiedPartIds}
@@ -759,6 +809,7 @@ export default function App() {
                   presets={presets}
                   selectedPresetId={selectedPresetId}
                   bgFile={bgFile}
+                  customBgUrl={customBgUrl}
                   overrideBgGradient={overrideBgGradient}
                   bgFitMode={bgFitMode}
                   onBgFitModeChange={setBgFitMode}
@@ -779,7 +830,10 @@ export default function App() {
                   }}
                   themeId={themeId}
                   onThemeChange={setThemeId}
+                  baseAvatarUrl={profile.avatar_url}
+                  baseAvatarFrameUrl={profile.avatar_frame_url || ''}
                   avatarFile={avatarFile}
+                  avatarOverrideUrl={avatarOverrideUrl}
                   avatarMatchBg={avatarMatchBg}
                   avatarScale={avatarScale}
                   avatarOffsetX={avatarOffsetX}
@@ -801,6 +855,7 @@ export default function App() {
                     setAvatarOffsetY(0);
                   }}
                   avatarFrameFile={avatarFrameFile}
+                  avatarFrameOverrideUrl={avatarFrameOverrideUrl}
                   avatarFramePreset={avatarFramePreset}
                   onAvatarFrameChange={handleAvatarFrameChange}
                   onAvatarFramePresetChange={(p) => {
@@ -830,8 +885,6 @@ export default function App() {
                   infoBoxTemplates={infoBoxTemplates}
                   customInfoBox={customInfoBox}
                   onCustomInfoBoxChange={(patch) => setCustomInfoBox((prev) => ({ ...prev, ...patch }))}
-                  onOpenMiniProfile={() => setMiniProfileOpen(true)}
-                  onResetAll={resetAllOverrides}
                   onJumpToExport={() => setNavPage('sync')}
                 />
               </aside>

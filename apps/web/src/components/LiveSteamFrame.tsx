@@ -23,13 +23,14 @@ interface LiveSteamFrameProps {
   avatarOffsetY: number;
   avatarFrameOverrideUrl: string | null;
   avatarFramePreset: string;
-  customInfoBox: { enabled: boolean; title: string; body: string };
-  // 多展柜覆盖映射
+  customInfoBox: { enabled: boolean; targetPartId: string; title: string; body: string };
   showcaseConfigs: Record<string, ShowcaseSlotConfig>;
   activeShowcaseId: string;
   composedPreviewsBySlot: Record<string, Array<{ id: string; data_url: string; width: number; height: number }>>;
+  modifiedCount: number;
   previewZoom: number;
   selectedPartId: string | null;
+  scrollRequestNonce: number;
   onPartsDetected: (parts: DetectedSteamPart[]) => void;
   onElementSelected: (part: DetectedSteamPart) => void;
   onZoomChange: (z: number) => void;
@@ -59,8 +60,10 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
   showcaseConfigs,
   activeShowcaseId,
   composedPreviewsBySlot,
+  modifiedCount,
   previewZoom,
   selectedPartId,
+  scrollRequestNonce,
   onPartsDetected,
   onElementSelected,
   onZoomChange,
@@ -75,6 +78,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
   const [autoFit, setAutoFit] = useState(true);
   const [fitZoom, setFitZoom] = useState(0.68);
+  const [viewportH, setViewportH] = useState(800);
 
   useEffect(() => {
     if (!fullscreenPreview) return;
@@ -88,17 +92,18 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
   const mirrorSrc = mirrorUrl ? `/api/steam/mirror?url=${encodeURIComponent(mirrorUrl)}` : null;
   const activeCfg = showcaseConfigs[activeShowcaseId];
   const frameWidth = 1140;
-  // 留足多展柜纵向滚动空间（如 2 个精选展柜 + 创意工坊 + 徽章 + 成就）
-  const frameHeight = Math.max(2800, (activeCfg?.height || 820) + 1800);
   const effectiveZoom = autoFit ? fitZoom : previewZoom;
+  // 让 iframe 精确贴合视口高度并在内部顺滑滚动，彻底消除双重滚动条，也绝不截断 stuff 35 个展柜的长主页
+  const innerIframeHeight = Math.max(760, Math.round((viewportH - 72) / effectiveZoom));
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const update = () => {
-      const avail = Math.max(420, el.clientWidth - 40);
-      const next = Math.min(0.95, Math.max(0.45, Number((avail / frameWidth).toFixed(2))));
+      const availW = Math.max(420, el.clientWidth - 36);
+      const next = Math.min(0.95, Math.max(0.45, Number((availW / frameWidth).toFixed(2))));
       setFitZoom(next);
+      setViewportH(el.clientHeight || 800);
     };
     update();
     const ro = new ResizeObserver(update);
@@ -124,10 +129,14 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
     return () => window.removeEventListener('message', onMsg);
   }, [onPartsDetected, onElementSelected]);
 
+  // 同步外部选中的元素高亮到 iframe，并仅在点击右侧列表时平滑滚动居中
   useEffect(() => {
     if (!mirrorSrc || !iframeReady || !iframeRef.current?.contentWindow) return;
-    iframeRef.current.contentWindow.postMessage({ type: 'SDIY_SELECT_PART', partId: selectedPartId }, '*');
-  }, [mirrorSrc, iframeReady, selectedPartId]);
+    iframeRef.current.contentWindow.postMessage(
+      { type: 'SDIY_SELECT_PART', partId: selectedPartId, scroll: scrollRequestNonce > 0 },
+      '*'
+    );
+  }, [mirrorSrc, iframeReady, selectedPartId, scrollRequestNonce]);
 
   useEffect(() => {
     if (!mirrorSrc || !iframeReady || !iframeRef.current?.contentWindow) return;
@@ -136,11 +145,10 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
       '*'
     );
     if (fullscreenPreview) {
-      iframeRef.current.contentWindow.postMessage({ type: 'SDIY_SELECT_PART', partId: null }, '*');
+      iframeRef.current.contentWindow.postMessage({ type: 'SDIY_SELECT_PART', partId: null, scroll: false }, '*');
     }
   }, [mirrorSrc, iframeReady, inspectMode, fullscreenPreview]);
 
-  // 实时同步全槽位编辑补丁到真实 Steam DOM
   useEffect(() => {
     if (!mirrorSrc || !iframeReady || !iframeRef.current?.contentWindow) return;
 
@@ -252,15 +260,6 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
         </div>
       ) : (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[96%] overflow-x-auto flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#12141c]/92 backdrop-blur-xl border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.55)] text-[11px] whitespace-nowrap">
-          <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-200 font-medium shrink-0 whitespace-nowrap">
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                mirrorSrc ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-indigo-400'
-              }`}
-            />
-            {mirrorSrc ? '真实 Steam 镜像' : '本地 1:1 沙盒'}
-          </span>
-
           <button
             onClick={onOpenMiniProfile}
             className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 transition shrink-0 whitespace-nowrap cursor-pointer"
@@ -272,13 +271,12 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
 
           {mirrorSrc && (
             <>
-              <div className="h-3.5 w-px bg-white/10 mx-0.5 shrink-0" />
               <button
                 onClick={() => setFullscreenPreview(true)}
                 className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[#090a0f] hover:bg-slate-200 font-semibold transition shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <Maximize2 className="w-3 h-3 shrink-0" />
-                真实网页预览
+                全屏预览
               </button>
               <button
                 onClick={() => setInspectMode((v) => !v)}
@@ -339,14 +337,18 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
                 <Eye className="w-3 h-3 shrink-0" />
                 对比原主页
               </button>
-              <button
-                onClick={onResetOverrides}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0 whitespace-nowrap cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3 shrink-0" />
-                还原
-              </button>
             </>
+          )}
+
+          {modifiedCount > 0 && (
+            <button
+              onClick={onResetOverrides}
+              className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/30 transition shrink-0 whitespace-nowrap cursor-pointer"
+              title="还原所有已修改项"
+            >
+              <RotateCcw className="w-3 h-3 shrink-0" />
+              还原全部 ({modifiedCount})
+            </button>
           )}
         </div>
       )}
@@ -355,29 +357,29 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
         <div
           className={
             fullscreenPreview
-              ? 'flex-1 w-full h-full overflow-auto'
-              : 'flex-1 overflow-auto pt-14 pb-8 px-5 flex justify-center items-start'
+              ? 'flex-1 w-full h-full overflow-hidden'
+              : 'flex-1 overflow-hidden pt-14 pb-4 px-4 flex justify-center items-start'
           }
         >
           <div
             style={
               fullscreenPreview
-                ? { width: '100%', minHeight: `${frameHeight}px` }
+                ? { width: '100%', height: '100%' }
                 : {
                     width: `${frameWidth * effectiveZoom}px`,
-                    height: `${frameHeight * effectiveZoom}px`,
+                    height: `${Math.max(460, viewportH - 72)}px`,
                   }
             }
             className={
               fullscreenPreview
-                ? 'relative w-full bg-[#0b0d13]'
+                ? 'relative w-full h-full bg-[#0b0d13]'
                 : 'relative shrink-0 rounded-2xl overflow-hidden border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.7)] bg-[#0b0d13]'
             }
           >
             {!iframeReady && (
               <div className="absolute inset-0 z-20 bg-[#0b0d13]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2.5 text-slate-300">
                 <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
-                <div className="text-xs font-medium">正在加载真实 Steam 主页并识别全部展柜与可定制位...</div>
+                <div className="text-xs font-medium">正在加载真实 Steam 主页并拆解全部展柜...</div>
               </div>
             )}
             <iframe
@@ -388,10 +390,10 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
               onLoad={() => setIframeReady(true)}
               style={
                 fullscreenPreview
-                  ? { width: '100%', height: `${frameHeight}px` }
+                  ? { width: '100%', height: '100%' }
                   : {
                       width: `${frameWidth}px`,
-                      height: `${frameHeight}px`,
+                      height: `${innerIframeHeight}px`,
                       transform: `scale(${effectiveZoom})`,
                       transformOrigin: 'top left',
                     }
@@ -430,7 +432,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
           />
           <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-[#12141c]/90 border border-white/10 text-[11px] text-slate-400 flex items-center gap-1.5 shadow-xl whitespace-nowrap">
             <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            粘贴任意 Steam 链接可逐个编辑页面里的全部展柜、头像、主题与背景；不贴链接也可在右侧直接体验全套 DIY
+            点击顶部「精选参考」或粘贴 Steam 链接，即可拆解预览全部展柜并实时 DIY
           </div>
         </div>
       )}

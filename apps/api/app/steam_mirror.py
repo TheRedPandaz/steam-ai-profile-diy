@@ -8,17 +8,17 @@ from fastapi.responses import HTMLResponse
 from .steam_importer import normalize_steam_url
 
 # 注入到真实 Steam 个人资料镜像页的全槽位侦测 + 多展柜实时编辑引擎：
-# 1. 自动扫描页面中的全部可定制项：背景、配色/透明主题、头像、头像框、昵称与简介、头部徽章，
-#    以及页面上**每一个**真实展柜（精选艺术作品 #1/#2、双联艺术作品、创意工坊 5 连、截图、指南、自定义信息框、徽章收藏家、成就展柜）；
-# 2. 支持点选任意展柜单独替换与编辑，不再只能改第一张图；
-# 3. 接收父窗口 SDIY_LIVE_PATCH，毫秒级实时覆盖：多展柜（5 种图片展柜布局）、自定义信息框、头像（含 <picture>/<source> 完整覆写）、
-#    头像框试穿、6 套官方 Steam 主题 + 透明毛玻璃、背景图与原始/全屏切换、昵称与简介。
+# 1. 精确识别 Steam 真实 DOM 类名（.screenshot_showcase_primary.single / .screenshot_showcase_rightcol /
+#    .myworkshop_showcase / .myscreenshots / .favoriteguide_showcase / .customtext_showcase / .favoritegame_showcase）；
+# 2. 为每个元素提取完整的 previewAssets（主图 + 侧条 + 5连/10连切片 + 徽章/成就图标网格 + 动态背景视频），
+#    并在 window.load 后刷新真实图片宽高，彻底杜绝 0×0 尺寸显示；
+# 3. 选中任意模块时自动平滑滚动到该模块居中并脉冲高亮；支持就地编辑页面原有的自定义信息框（如 Stuff / PC Stuff）。
 MIRROR_BRIDGE_SCRIPT = r"""
 <style id="sdiy-mirror-base">
   #global_header, .responsive_header, #footer, #footer_spacer, .profile_comment_area, .profile_awards_section {
     display: none !important;
   }
-  body {
+  html, body {
     overflow-x: hidden !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -78,20 +78,19 @@ MIRROR_BRIDGE_SCRIPT = r"""
     height: 100%;
     background-repeat: no-repeat;
   }
-  /* 交互式元素点选高亮框 */
   body.sdiy-inspect-on [data-sdiy-part] {
     cursor: pointer !important;
-    transition: outline-color 0.12s ease, box-shadow 0.12s ease;
+    transition: outline-color 0.14s ease, box-shadow 0.14s ease;
   }
   body.sdiy-inspect-on [data-sdiy-part]:hover {
     outline: 2px dashed #38bdf8 !important;
     outline-offset: 2px !important;
-    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18) !important;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.16) !important;
   }
   [data-sdiy-selected="true"] {
     outline: 2px solid #818cf8 !important;
     outline-offset: 3px !important;
-    box-shadow: 0 0 0 5px rgba(129, 140, 248, 0.28) !important;
+    box-shadow: 0 0 0 5px rgba(129, 140, 248, 0.30) !important;
   }
   #sdiy-hover-badge {
     position: fixed;
@@ -155,7 +154,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
   const badgeEl = document.getElementById('sdiy-hover-badge');
   const themeStyleEl = document.getElementById('sdiy-theme-override');
 
-  // 禁止 iframe 内部点击跳转到外部页面
   document.addEventListener('click', function (e) {
     const a = e.target && e.target.closest ? e.target.closest('a') : null;
     if (a) {
@@ -170,15 +168,36 @@ MIRROR_BRIDGE_SCRIPT = r"""
   let origVideoDisplay = null;
   let origBodyClass = document.body.className;
   let origAvatarHTML = null;
-  let origFrameHTML = null;
   let inspectEnabled = true;
 
-  const showcaseRegistry = {}; // partId -> { rootEl, contentEl, origHTML, defaultMode }
+  const showcaseRegistry = {}; // partId -> { rootEl, contentEl, headerEl, origHTML, origHeader, defaultMode, kind }
 
   function extractAppIdFromUrl(url) {
     if (!url) return null;
     const m = url.match(/\/(?:items|apps)\/(\d+)\//i);
     return m ? m[1] : null;
+  }
+
+  function inferImgDims(img) {
+    if (!img) return { w: 0, h: 0 };
+    let w = img.naturalWidth || Math.round(img.clientWidth) || 0;
+    let h = img.naturalHeight || Math.round(img.clientHeight) || 0;
+    const src = img.src || '';
+    if (!w) {
+      const mw = src.match(/[?&]imw=(\d+)/i);
+      if (mw) w = parseInt(mw[1], 10);
+    }
+    if (!h) {
+      const mh = src.match(/[?&]imh=(\d+)/i);
+      if (mh) h = parseInt(mh[1], 10);
+    }
+    return { w, h };
+  }
+
+  function formatDims(w, h, fallback) {
+    if (w > 0 && h > 0) return w + '×' + h + ' px';
+    if (w > 0) return w + 'px 宽';
+    return fallback || '';
   }
 
   function classifyAssetUrl(url, kind) {
@@ -194,7 +213,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
     ) {
       return {
         originType: 'steam_shop',
-        originLabel: kind === 'background' ? 'Steam 点数商店 / 市场背景' : 'Steam 点数商店购买物品',
+        originLabel: kind === 'background' ? '点数商店 / 社区市场背景' : 'Steam 点数商店物品',
         appId,
         shopUrl: appId ? 'https://store.steampowered.com/points/shop/app/' + appId : 'https://store.steampowered.com/points/shop/',
       };
@@ -202,7 +221,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
     if (lower.includes('steamuserimages') || lower.includes('steamusercontent') || lower.includes('/ugc/') || lower.includes('/avatars/')) {
       return {
         originType: 'custom_diy',
-        originLabel: '玩家自定义上传 / DIY',
+        originLabel: '玩家自定义上传',
         appId: null,
         shopUrl: null,
       };
@@ -215,144 +234,251 @@ MIRROR_BRIDGE_SCRIPT = r"""
     };
   }
 
-  const detectedParts = {};
+  let detectedParts = {};
 
   function detectShowcaseMeta(el, idx) {
-    const header = (el.querySelector('.profile_customization_header')?.textContent || '').trim();
+    const headerEl = el.querySelector('.profile_customization_header');
+    const header = (headerEl?.textContent || '').replace(/\s+/g, ' ').trim();
     const lowerHeader = header.toLowerCase();
     const cls = el.className || '';
-    const hasWorkshopImgs = !!el.querySelector('.workshop_showcase_item_image');
-    const hasScreenshotBox = !!el.querySelector('.screenshot_showcase');
 
     if (lowerHeader.includes('最新动态') || lowerHeader.includes('recent activity')) {
       return null;
     }
 
-    if (cls.includes('myart') || lowerHeader.includes('艺术作品') || lowerHeader.includes('artwork')) {
-      const rightSlots = el.querySelectorAll('.screenshot_showcase_rightcol .screenshot_showcase_item');
-      const isDual = rightSlots.length > 0 && !lowerHeader.includes('精选') && !lowerHeader.includes('featured');
-      const contentEl = el.querySelector('.screenshot_showcase') || el.querySelector('.showcase_content_bg') || el;
-      const firstImg = contentEl.querySelector('img');
+    // 1. 真实自定义信息框（无论标题是什么，只要有 .customtext_showcase / .showcase_notes 就是自定义信息框！）
+    const customTextBox = el.querySelector('.customtext_showcase');
+    if (customTextBox || lowerHeader.includes('自定义信息框') || lowerHeader.includes('custom info box')) {
+      const notesEl = el.querySelector('.showcase_notes') || el.querySelector('.showcase_content_bg') || el;
       return {
-        kind: 'image_showcase',
-        defaultMode: isDual ? 'artwork_dual' : 'featured',
-        title: (header || (isDual ? '艺术作品展柜' : '精选艺术作品展柜')) + ' #' + (idx + 1),
+        kind: 'info_box',
+        defaultMode: 'custom_info_box',
+        title: (header || '自定义信息框') + ' #' + (idx + 1),
+        rawHeader: header || '自定义信息框',
         originType: 'custom_diy',
-        originLabel: '玩家自定义上传展柜图',
+        originLabel: '自定义信息框 (BBCode)',
         editable: true,
-        contentEl,
-        assetUrl: firstImg ? firstImg.src : '',
-        dimensions: firstImg ? `${firstImg.naturalWidth || Math.round(firstImg.clientWidth)}×${firstImg.naturalHeight || Math.round(firstImg.clientHeight)}` : (isDual ? '506+9+100px' : '630px'),
-        hint: isDual
-          ? '双联艺术作品展柜（左 506px + 间隙 9px + 右 100px）。点击后可单独上传立绘/切换 5 种切图模式实时替换此展柜。'
-          : '精选艺术作品展柜（630px 宽单图长展柜，同一账号最多可装配 2 个）。点击后可单独替换此展柜立绘，不影响其他展柜！',
+        contentEl: notesEl,
+        headerEl,
+        assetUrl: '',
+        previewAssets: [],
+        textPreview: (notesEl.innerText || '').trim().slice(0, 600),
+        dimensions: '最高 ~8,000 字 BBCode',
+        hint: '直接编辑标题与正文，实时替换此信息框预览。',
       };
     }
 
-    if (hasWorkshopImgs || lowerHeader.includes('创意工坊') || lowerHeader.includes('workshop')) {
-      const contentEl = el.querySelector('.myworkshop_showcase_content') || el.querySelector('.showcase_content_bg') || el;
-      const firstImg = el.querySelector('.workshop_showcase_item_image') || contentEl.querySelector('img');
-      const count = el.querySelectorAll('.workshop_showcase_item_image').length || 5;
+    // 2. 指南展柜（必须在创意工坊之前判断，因为 Steam 指南内页也复用了 .workshop_showcase_item_image 类名！）
+    if (
+      el.querySelector('.favoriteguide_showcase, .myguide_showcase') ||
+      lowerHeader.includes('指南') ||
+      lowerHeader.includes('guide')
+    ) {
+      const contentEl = el.querySelector('.favoriteguide_showcase, .myguide_showcase') || el.querySelector('.showcase_content_bg') || el;
+      const imgs = Array.from(contentEl.querySelectorAll('.workshop_showcase_item_image, .guide_showcase_item_image')).filter((i) => i.src);
+      const previewAssets = imgs.slice(0, 8).map((im, k) => {
+        const d = inferImgDims(im);
+        return { url: im.src, width: d.w, height: d.h, role: 'guide', label: '指南 #' + (k + 1) };
+      });
+      const first = imgs[0];
+      const d0 = inferImgDims(first);
+      return {
+        kind: 'image_showcase',
+        defaultMode: 'guide_4',
+        title: (header || '指南展柜') + ' #' + (idx + 1),
+        originType: 'custom_diy',
+        originLabel: '自定义指南封面',
+        editable: true,
+        contentEl,
+        headerEl,
+        assetUrl: first ? first.src : '',
+        previewAssets,
+        dimensions: formatDims(d0.w, d0.h, '4×150px · ≤2MiB'),
+        hint: '支持 4×150px 拼接封面（单张 ≤ 2 MiB），通过 /sharedfiles/editguide/?appid=753 创建。',
+      };
+    }
+
+    // 3. 创意工坊展柜（.myworkshop_showcase，排除顶部小头像）
+    if (el.querySelector('.myworkshop_showcase') || lowerHeader.includes('创意工坊') || lowerHeader.includes('workshop')) {
+      const contentEl = el.querySelector('.myworkshop_showcase') || el.querySelector('.showcase_content_bg') || el;
+      const imgs = Array.from(el.querySelectorAll('.workshop_showcase_item_image')).filter((i) => i.src);
+      const previewAssets = imgs.slice(0, 15).map((im, k) => {
+        const d = inferImgDims(im);
+        return { url: im.src, width: d.w, height: d.h, role: 'workshop', label: '#' + (k + 1) };
+      });
+      const first = imgs[0];
+      const d0 = inferImgDims(first);
       return {
         kind: 'image_showcase',
         defaultMode: 'workshop_5',
         title: (header || '创意工坊展柜') + ' #' + (idx + 1),
         originType: 'custom_diy',
-        originLabel: `创意工坊 ${count} 连拼接展柜`,
+        originLabel: `创意工坊 ${imgs.length || 5} 格拼接`,
         editable: true,
         contentEl,
-        assetUrl: firstImg ? firstImg.src : '',
-        dimensions: `5×150px (总画布 766px · 检测到 ${count} 格)`,
-        hint: '高颜值主页常用的 5 连横幅/长条拼接展柜（每片 150px，缝隙 4px）。可直接上传一整张图，系统自动帮你无缝切为 5 张并实时替换预览！',
+        headerEl,
+        assetUrl: first ? first.src : '',
+        previewAssets,
+        dimensions: `${imgs.length || 5} 格 · 每片 ${formatDims(d0.w, d0.h, '150px')}`,
+        hint: '5 列拼接展柜（每片 150px、缝 4px，总画布 766px），支持整图自动 5 等分替换预览。',
       };
     }
 
-    if (lowerHeader.includes('截图') || lowerHeader.includes('screenshot') || (hasScreenshotBox && !cls.includes('myart'))) {
+    // 4. 艺术作品展柜（区分单图精选 .single vs 双联 .screenshot_showcase_rightcol）
+    if (cls.includes('myart') || lowerHeader.includes('艺术作品') || lowerHeader.includes('artwork')) {
       const contentEl = el.querySelector('.screenshot_showcase') || el.querySelector('.showcase_content_bg') || el;
-      const firstImg = contentEl.querySelector('img');
+      const primaryImg = el.querySelector('.screenshot_showcase_primary img:not(.screenshot_showcase_staticon)');
+      const sideImgs = Array.from(
+        el.querySelectorAll('.screenshot_showcase_rightcol .screenshot_showcase_smallscreenshot img:not(.screenshot_showcase_staticon)')
+      ).filter((i) => i.src);
+      const isSingle = Boolean(el.querySelector('.screenshot_showcase_primary.single')) || (lowerHeader.includes('精选') || lowerHeader.includes('featured'));
+      const isDual = !isSingle && (sideImgs.length > 0 || Boolean(el.querySelector('.screenshot_showcase_rightcol')));
+
+      const previewAssets = [];
+      if (primaryImg && primaryImg.src) {
+        const dp = inferImgDims(primaryImg);
+        previewAssets.push({ url: primaryImg.src, width: dp.w, height: dp.h, role: 'primary', label: isDual ? '主图 506px' : '精选 630px' });
+      }
+      sideImgs.slice(0, 3).forEach((im, k) => {
+        const ds = inferImgDims(im);
+        previewAssets.push({ url: im.src, width: ds.w, height: ds.h, role: 'side', label: sideImgs.length === 1 ? '侧条 100px' : '侧格 #' + (k + 1) });
+      });
+
+      const dp = inferImgDims(primaryImg);
+      return {
+        kind: 'image_showcase',
+        defaultMode: isDual ? 'artwork_dual' : 'featured',
+        title: (header || (isDual ? '艺术作品展柜' : '精选艺术作品展柜')) + ' #' + (idx + 1),
+        originType: 'custom_diy',
+        originLabel: isDual ? '双联艺术作品 (506+100)' : '精选单图 (630px)',
+        editable: true,
+        contentEl,
+        headerEl,
+        assetUrl: primaryImg ? primaryImg.src : '',
+        previewAssets,
+        dimensions: isDual
+          ? `主 ${formatDims(dp.w, dp.h, '506px')} + 侧 ${sideImgs.length || 1} 格`
+          : formatDims(dp.w, dp.h, '630px'),
+        hint: isDual
+          ? '主图 506px + 间隙 9px + 右侧长条 100px，上传整图即可自动无缝双联切图。'
+          : '精选单图 630px 宽长展柜（≤ 5 MiB），支持静图 PNG 与呼吸微动效 GIF。',
+      };
+    }
+
+    // 5. 截图展柜（.myscreenshots）
+    if (cls.includes('myscreenshots') || lowerHeader.includes('截图') || lowerHeader.includes('screenshot')) {
+      const contentEl = el.querySelector('.screenshot_showcase') || el.querySelector('.showcase_content_bg') || el;
+      const primaryImg = el.querySelector('.screenshot_showcase_primary img:not(.screenshot_showcase_staticon)');
+      const sideImgs = Array.from(
+        el.querySelectorAll('.screenshot_showcase_rightcol .screenshot_showcase_smallscreenshot img:not(.screenshot_showcase_staticon)')
+      ).filter((i) => i.src);
+      const previewAssets = [];
+      if (primaryImg && primaryImg.src) {
+        const dp = inferImgDims(primaryImg);
+        previewAssets.push({ url: primaryImg.src, width: dp.w, height: dp.h, role: 'primary', label: '主截图 506px' });
+      }
+      sideImgs.slice(0, 3).forEach((im, k) => {
+        const ds = inferImgDims(im);
+        previewAssets.push({ url: im.src, width: ds.w, height: ds.h, role: 'side', label: '侧截图 #' + (k + 1) });
+      });
+      const dp = inferImgDims(primaryImg);
       return {
         kind: 'image_showcase',
         defaultMode: 'screenshot_4',
         title: (header || '截图展柜') + ' #' + (idx + 1),
         originType: 'custom_diy',
-        originLabel: '玩家自定义截图展柜',
+        originLabel: '截图 4 连展柜',
         editable: true,
         contentEl,
-        assetUrl: firstImg ? firstImg.src : '',
-        dimensions: '506px 主图 + 3×100px 侧格',
-        hint: '截图展柜支持 506px 主图 + 右侧 3 张 100px 联动小格。上传一张图即可自动 4 分块切片，并通过 Steam 客户端截图库上传。',
+        headerEl,
+        assetUrl: primaryImg ? primaryImg.src : '',
+        previewAssets,
+        dimensions: `主 ${formatDims(dp.w, dp.h, '506px')} + ${sideImgs.length} 侧格`,
+        hint: '506px 主截图 + 右侧 3 张 100px 侧格，上传整图可自动 4 分块切片。',
       };
     }
 
-    if (lowerHeader.includes('指南') || lowerHeader.includes('guide')) {
-      const contentEl = el.querySelector('.showcase_content_bg') || el;
-      const firstImg = contentEl.querySelector('img');
-      return {
-        kind: 'image_showcase',
-        defaultMode: 'guide_4',
-        title: (header || '我的指南展柜') + ' #' + (idx + 1),
-        originType: 'custom_diy',
-        originLabel: '自定义 4 连指南封面',
-        editable: true,
-        contentEl,
-        assetUrl: firstImg ? firstImg.src : '',
-        dimensions: '4×150px (总宽 612px · ≤2MiB)',
-        hint: '我的指南展柜在 2026-12 仍可通过官方 /sharedfiles/editguide/?appid=753 真实创建并展示 4 连横幅（单张严格 ≤2MiB）。',
-      };
-    }
-
-    if (lowerHeader.includes('自定义信息框') || lowerHeader.includes('custom info box')) {
-      const contentEl = el.querySelector('.showcase_content_bg') || el;
-      return {
-        kind: 'info_box',
-        defaultMode: 'custom_info_box',
-        title: (header || '自定义信息框') + ' #' + (idx + 1),
-        originType: 'custom_diy',
-        originLabel: '自定义图文 / BBCode 信息框',
-        editable: true,
-        contentEl,
-        assetUrl: '',
-        textPreview: (contentEl.innerText || '').trim().slice(0, 300),
-        hint: '支持最长约 8,000 字符的 BBCode、ASCII 像素边框、主机配置单和个人名片卡片，在右侧即可实时编辑与套用模板。',
-      };
-    }
-
+    // 6. 成就展柜（采集全部成就图标网格 + 所属游戏 AppID）
     if (lowerHeader.includes('成就') || lowerHeader.includes('achievement')) {
-      const firstImg = el.querySelector('img');
+      const imgs = Array.from(el.querySelectorAll('.achievement_showcase img, .showcase_achievement img, .showcase_content_bg img')).filter((i) => i.src);
+      const previewAssets = imgs.slice(0, 21).map((im) => ({
+        url: im.src,
+        width: 64,
+        height: 64,
+        role: 'icon',
+        label: im.getAttribute('title') || im.getAttribute('alt') || '',
+      }));
+      const firstImg = imgs[0];
       const appId = firstImg ? extractAppIdFromUrl(firstImg.src) : null;
       return {
         kind: 'steam_showcase',
         defaultMode: null,
         title: (header || '成就展柜') + ' #' + (idx + 1),
         originType: 'steam_shop',
-        originLabel: 'Steam 游戏成就拼字 / 展示',
+        originLabel: `成就展示 (${imgs.length} 枚)`,
         appId,
         shopUrl: appId ? 'https://store.steampowered.com/app/' + appId + '/' : null,
         editable: false,
         contentEl: el,
+        headerEl,
         assetUrl: firstImg ? firstImg.src : '',
-        hint: appId
-          ? '许多高颜值主页会用 Zup! 等字母/图标成就游戏在成就展柜里拼英文 ID 或像素画！点击下方可直达该成就所属游戏商店页。'
-          : '可在 Steam「展柜管理器」中升级至等级 3（最多展示 21 枚成就），常用于字母/图标拼字装饰。',
+        previewAssets,
+        hint: '常用于字母/图标成就拼字（如 Zup! 系列）；点数商店最高可升至 3 级展示 21 枚。',
       };
     }
 
+    // 7. 徽章收藏家（采集全部徽章图标网格）
     if (lowerHeader.includes('徽章') || lowerHeader.includes('badge')) {
-      const firstImg = el.querySelector('img.badge_icon') || el.querySelector('img');
+      const imgs = Array.from(el.querySelectorAll('img.badge_icon, .showcase_badge img')).filter((i) => i.src);
+      const previewAssets = imgs.slice(0, 18).map((im) => ({
+        url: im.src,
+        width: 80,
+        height: 80,
+        role: 'icon',
+        label: im.getAttribute('title') || im.getAttribute('alt') || '',
+      }));
+      const firstImg = imgs[0];
       const appId = firstImg ? extractAppIdFromUrl(firstImg.src) : null;
       return {
         kind: 'steam_showcase',
         defaultMode: null,
         title: (header || '徽章收藏家') + ' #' + (idx + 1),
         originType: 'steam_shop',
-        originLabel: 'Steam 徽章收藏展柜',
+        originLabel: `徽章展示 (${imgs.length} 枚)`,
         appId,
         marketUrl: appId ? 'https://steamcommunity.com/my/gamecards/' + appId + '/' : 'https://steamcommunity.com/my/badges/',
         shopUrl: appId ? 'https://www.steamcardexchange.net/index.php?gamepage-appid-' + appId : null,
         editable: false,
         contentEl: el,
+        headerEl,
         assetUrl: firstImg ? firstImg.src : '',
-        hint: '徽章收藏家展柜可在点数商店升级展示更多同色系徽章（最多 18 枚），提升整体主页色调统一感。',
+        previewAssets,
+        hint: '挑选同色系游戏徽章统一整体视觉色调，可直达对应卡牌页批量合成。',
+      };
+    }
+
+    // 8. 最喜爱的游戏（极简主页高频用来放单横幅游戏卡，如 Apr48 的 Narcissu）
+    if (el.querySelector('.favoritegame_showcase') || lowerHeader.includes('最喜爱的游戏') || lowerHeader.includes('favorite game')) {
+      const capImg = el.querySelector('.game_capsule, .favoritegame_showcase img');
+      const link = el.querySelector('a[href*="/app/"]');
+      const mApp = link ? (link.getAttribute('href') || '').match(/\/app\/(\d+)/) : null;
+      const appId = (mApp && mApp[1]) || (capImg ? extractAppIdFromUrl(capImg.src) : null);
+      const gameTitle = (el.querySelector('.showcase_item_detail_title')?.textContent || '').trim();
+      return {
+        kind: 'steam_showcase',
+        defaultMode: null,
+        title: (header || '最喜爱的游戏') + ' #' + (idx + 1),
+        assetName: gameTitle || undefined,
+        originType: 'steam_shop',
+        originLabel: 'Steam 游戏横幅展柜',
+        appId,
+        shopUrl: appId ? 'https://store.steampowered.com/app/' + appId + '/' : null,
+        editable: false,
+        contentEl: el,
+        headerEl,
+        assetUrl: capImg ? capImg.src : '',
+        previewAssets: capImg && capImg.src ? [{ url: capImg.src, width: 184, height: 69, role: 'primary', label: gameTitle || '游戏封面' }] : [],
+        hint: '极简暗黑/留白风主页常放 1 个高颜值游戏横幅在顶部做视觉呼应。',
       };
     }
 
@@ -360,6 +486,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
   }
 
   function scanAndTagParts() {
+    detectedParts = {};
+
     // 1. 头像框
     const frameEl = document.querySelector('.profile_avatar_frame');
     const frameImg = frameEl ? frameEl.querySelector('img') : null;
@@ -370,28 +498,30 @@ MIRROR_BRIDGE_SCRIPT = r"""
         id: 'avatar_frame',
         title: '头像框 (Avatar Frame)',
         originType: 'steam_shop',
-        originLabel: 'Steam 点数商店购买 / 支持实时试穿',
+        originLabel: '点数商店头像框',
         appId: cls.appId,
         shopUrl: cls.shopUrl || 'https://store.steampowered.com/points/shop/c/avatar',
         assetUrl: frameImg.src,
+        previewAssets: [{ url: frameImg.src, width: 224, height: 224, role: 'frame', label: '当前边框' }],
         editable: true,
-        hint: '头像框需在 Steam 点数商店兑换；你可以先在右侧试穿不同风格光环或上传边框图预览搭配效果，满意后再去点数商店购买。',
+        hint: '可在下方试穿光环或上传透明 PNG 边框，满意后再去点数商店购买。',
       };
     } else {
       detectedParts.avatar_frame = {
         id: 'avatar_frame',
         title: '头像框 (Avatar Frame)',
         originType: 'default',
-        originLabel: '未佩戴头像框 / 支持试穿预览',
+        originLabel: '未佩戴 / 可试穿',
         appId: null,
         shopUrl: 'https://store.steampowered.com/points/shop/c/avatar',
         assetUrl: '',
+        previewAssets: [],
         editable: true,
-        hint: '当前未佩戴点数商店头像框；你可以在右侧开启光环试穿或上传透明边框 PNG 预览效果。',
+        hint: '支持光环试穿或上传 224×224 透明边框 PNG 实时预览。',
       };
     }
 
-    // 2. 头像（现已支持 100% 自定义上传替换 + 背景精准融图联动头像！）
+    // 2. 个人头像
     const avatarWrap = document.querySelector('.playerAvatar.profile_header_size');
     const avatarImgs = avatarWrap ? Array.from(avatarWrap.querySelectorAll('img')).filter((i) => !i.closest('.profile_avatar_frame')) : [];
     const avatarImg = avatarImgs[avatarImgs.length - 1];
@@ -403,66 +533,74 @@ MIRROR_BRIDGE_SCRIPT = r"""
         id: 'avatar',
         title: '个人头像 (Avatar · 184×184)',
         originType: cls.originType === 'steam_shop' ? 'steam_shop' : 'custom_diy',
-        originLabel: cls.originType === 'steam_shop' ? '点数商店动态头像（可换自定义图）' : '玩家自定义上传头像',
+        originLabel: cls.originType === 'steam_shop' ? '点数商店动态头像' : '自定义上传头像',
         appId: cls.appId,
         shopUrl: cls.shopUrl,
         assetUrl: avatarImg.src,
+        previewAssets: [{ url: avatarImg.src, width: 184, height: 184, role: 'avatar', label: '原头像' }],
         dimensions: '184×184 px',
         editable: true,
-        hint: 'Steam 官方支持直接上传 184×184 自定义头像！高颜值玩法是「背景无缝联动头像」（精准裁切背景 (498,36) 区域）或搭配同色系立绘头像，右侧可直接一键生成并随包导出。',
+        hint: '支持上传 184×184 自定义头像，或一键生成与 1920 背景无缝对齐的联动头像。',
       };
     }
 
-    // 3. 个人简介 & 昵称
+    // 3. 昵称与个人简介
     const summaryEl = document.querySelector('.profile_summary');
     const personaEl = document.querySelector('.actual_persona_name');
     if (personaEl && origPersonaName === null) origPersonaName = personaEl.textContent.trim();
     if (summaryEl) {
       summaryEl.setAttribute('data-sdiy-part', 'summary');
-      const hasEmoticon = !!summaryEl.querySelector('img.emoticon');
-      const hasSpoiler = !!summaryEl.querySelector('.bb_spoiler');
       detectedParts.summary = {
         id: 'summary',
-        title: '昵称与个人简介 (Info & BBCode)',
+        title: '昵称与个人简介 (Summary)',
         originType: 'custom_diy',
-        originLabel: '玩家自定义 DIY 文本',
+        originLabel: '自定义文本 / BBCode',
         appId: null,
         shopUrl: null,
         assetUrl: '',
+        previewAssets: [],
         editable: true,
         textPreview: (summaryEl.innerText || '').trim(),
         extraMeta: origPersonaName || '',
-        hint: '支持自定义昵称与 Steam BBCode（[h1] 蓝色大字、[spoiler] 黑幕）及表情。' + (hasEmoticon ? ' 检测到 Steam 表情。' : '') + (hasSpoiler ? ' 检测到剧透黑幕。' : ''),
+        hint: '支持实时试改昵称与 BBCode 个人简介（[h1] 蓝字、[spoiler] 黑幕等）。',
       };
     }
 
-    // 4. 扫描页面上**每一个**真实展柜，分别注册可点选与独立替换
+    // 4. 扫描全部展柜
     const allShowcases = Array.from(document.querySelectorAll('.profile_leftcol .profile_customization'));
     let imageShowcaseCount = 0;
+    let hasRealInfoBox = false;
     allShowcases.forEach((scRoot, idx) => {
       const meta = detectShowcaseMeta(scRoot, idx);
       if (!meta) return;
       const partId = 'showcase_' + idx;
       scRoot.setAttribute('data-sdiy-part', partId);
-      showcaseRegistry[partId] = {
-        rootEl: scRoot,
-        contentEl: meta.contentEl,
-        origHTML: meta.contentEl ? meta.contentEl.innerHTML : scRoot.innerHTML,
-        defaultMode: meta.defaultMode,
-        kind: meta.kind,
-      };
+      if (!showcaseRegistry[partId]) {
+        showcaseRegistry[partId] = {
+          rootEl: scRoot,
+          contentEl: meta.contentEl,
+          headerEl: meta.headerEl,
+          origHTML: meta.contentEl ? meta.contentEl.innerHTML : scRoot.innerHTML,
+          origHeader: meta.rawHeader || '',
+          defaultMode: meta.defaultMode,
+          kind: meta.kind,
+        };
+      }
       if (meta.kind === 'image_showcase') imageShowcaseCount++;
+      if (meta.kind === 'info_box') hasRealInfoBox = true;
       detectedParts[partId] = {
         id: partId,
         title: meta.title,
         showcaseKind: meta.kind,
         defaultShowcaseMode: meta.defaultMode,
+        assetName: meta.assetName,
         originType: meta.originType,
         originLabel: meta.originLabel,
         appId: meta.appId || null,
         marketUrl: meta.marketUrl || null,
         shopUrl: meta.shopUrl || null,
         assetUrl: meta.assetUrl || '',
+        previewAssets: meta.previewAssets || [],
         dimensions: meta.dimensions || undefined,
         textPreview: meta.textPreview || undefined,
         editable: meta.editable,
@@ -470,34 +608,37 @@ MIRROR_BRIDGE_SCRIPT = r"""
       };
     });
 
-    // 若页面没有图片展柜（例如低等级账号），提供默认虚拟展柜槽便于用户预览美化效果
     if (imageShowcaseCount === 0) {
       detectedParts.showcase_virtual = {
         id: 'showcase_virtual',
-        title: '新增预览展柜 (到达 10 级解锁)',
+        title: '新增预览展柜 (10 级解锁)',
         showcaseKind: 'image_showcase',
         defaultShowcaseMode: 'featured',
         originType: 'custom_diy',
-        originLabel: '玩家自定义 DIY 展柜',
+        originLabel: '自定义 DIY 展柜',
         editable: true,
-        dimensions: '630px / 506+100 / 5连工坊 / 4连指南',
-        hint: '当前主页未检测到已装配的图片展柜；你可以直接在右侧上传立绘并在画布顶部预览 5 种展柜效果。',
+        previewAssets: [],
+        dimensions: '支持 5 种展柜切图',
+        hint: '当前主页未装配图片展柜，可直接上传立绘预览 5 种展柜效果。',
       };
     }
 
-    // 5. 自定义信息框（虚拟/全局入口，即使原主页未装配也可随时打开实时插入预览）
-    detectedParts.custom_info_box = {
-      id: 'custom_info_box',
-      title: '自定义信息框 (Custom Info Box)',
-      showcaseKind: 'info_box',
-      originType: 'custom_diy',
-      originLabel: '自定义长文本 / 名片展柜',
-      editable: true,
-      dimensions: '最高 ~8,000 字符 BBCode',
-      hint: '高颜值主页几乎都会配一个自定义信息框展示名片、外设配置或进度条！开启预览后会直接按 Steam 原生样式插入展柜区供实时排版。',
-    };
+    // 若原主页没有自定义信息框，提供一个快捷插入入口
+    if (!hasRealInfoBox) {
+      detectedParts.custom_info_box = {
+        id: 'custom_info_box',
+        title: '自定义信息框 (新增预览)',
+        showcaseKind: 'info_box',
+        originType: 'custom_diy',
+        originLabel: '长文本 / 名片展柜',
+        editable: true,
+        previewAssets: [],
+        dimensions: '最高 ~8,000 字 BBCode',
+        hint: '开启后在展柜区顶部实时插入信息框预览，支持套用个人名片与主机配置模板。',
+      };
+    }
 
-    // 6. 头部展示徽章
+    // 5. 头部展示徽章
     const badgeBox = document.querySelector('.profile_header_badge');
     if (badgeBox) {
       badgeBox.setAttribute('data-sdiy-part', 'badge');
@@ -516,22 +657,19 @@ MIRROR_BRIDGE_SCRIPT = r"""
         assetName: badgeRealName || 'Steam 徽章',
         extraMeta: badgeXpText,
         originType: 'steam_shop',
-        originLabel: 'Steam 集换式卡牌 / 市场合成徽章',
+        originLabel: '卡牌合成徽章',
         appId: badgeAppId,
-        marketUrl: badgeAppId
-          ? 'https://steamcommunity.com/my/gamecards/' + badgeAppId + '/'
-          : 'https://steamcommunity.com/my/badges/',
-        shopUrl: badgeAppId
-          ? 'https://www.steamcardexchange.net/index.php?gamepage-appid-' + badgeAppId
-          : 'https://steamcommunity.com/market/search?appid=753&category_753_item_class%5B%5D=tag_item_class_2',
+        marketUrl: badgeAppId ? 'https://steamcommunity.com/my/gamecards/' + badgeAppId + '/' : 'https://steamcommunity.com/my/badges/',
+        shopUrl: badgeAppId ? 'https://www.steamcardexchange.net/index.php?gamepage-appid-' + badgeAppId : null,
         assetUrl: bImg ? bImg.src : '',
+        previewAssets: bImg && bImg.src ? [{ url: bImg.src, width: 80, height: 80, role: 'icon', label: badgeRealName || '展示徽章' }] : [],
         textPreview: badgeRealName,
         editable: false,
-        hint: '打开 Steam 官方游戏徽章页后，点击「在市场上购买剩余卡牌」即可一键批量买齐整套卡牌合成同款徽章。',
+        hint: '前往游戏徽章页可一键批量补齐剩余卡牌合成同款徽章。',
       };
     }
 
-    // 7. 背景与展示模式
+    // 6. 背景
     const pageEl = document.querySelector('.no_header.profile_page') || document.body;
     pageEl.setAttribute('data-sdiy-part', 'background');
     const vidSource = document.querySelector('.profile_animated_background video source, .profile_animated_background video');
@@ -547,46 +685,55 @@ MIRROR_BRIDGE_SCRIPT = r"""
 
     detectedParts.background = {
       id: 'background',
-      title: vidSource ? '动态个人资料背景 (Animated BG)' : '个人资料背景 (Background)',
-      assetName: vidSource ? '动态资料背景 (WebM/MP4)' : '个人资料背景',
+      title: vidSource ? '动态资料背景 (Animated BG)' : '个人资料背景 (Background)',
+      assetName: vidSource ? '动态视频背景 (WebM/MP4)' : '静态资料背景',
       originType: bgAssetUrl ? 'steam_shop' : 'default',
-      originLabel: bgAssetUrl ? 'Steam 点数商店 / 市场背景' : '默认深色背景',
+      originLabel: bgAssetUrl ? '点数商店 / 市场背景' : '默认深色背景',
       appId: bgCls.appId,
       marketUrl: bgCls.appId
         ? 'https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_' + bgCls.appId + '&category_753_item_class%5B%5D=tag_item_class_3'
         : null,
       shopUrl: bgCls.shopUrl || 'https://store.steampowered.com/points/shop/c/backgrounds',
       assetUrl: bgAssetUrl,
+      previewAssets: bgAssetUrl
+        ? [{ url: bgAssetUrl, width: 1920, height: 1080, role: vidSource ? 'video' : 'background', label: vidSource ? '动态背景' : '背景原图' }]
+        : [],
       editable: true,
-      hint: '支持上传自定义背景图试看、切换「原始大小 (1920px 居中，无缝融图必选)」与「全屏铺满」，也可直达 Steam 点数商店/社区市场。',
+      hint: '支持上传 1920×1080 背景试看，并在「原始 1920 居中（融图推荐）」与「全屏铺满」间切换。',
     };
 
-    // 8. 配色主题与透明毛玻璃皮肤（6 套官方主题 + Special Profile 透明模式实时切换！）
+    // 7. 配色主题与透明皮肤
     detectedParts.theme = {
       id: 'theme',
       title: isTransparent ? '特殊透明主题 (Special Profile)' : '配色主题与透明皮肤 (Theme)',
-      assetName: isTransparent ? 'Special Profile 透明主题包' : (origBodyClass.match(/\b(\w+Theme)\b/)?.[1] || '默认个人资料主题'),
+      assetName: isTransparent ? 'Special Profile 透明主题' : (origBodyClass.match(/\b(\w+Theme)\b/)?.[1] || '默认主题'),
       originType: isTransparent ? 'steam_shop' : 'default',
-      originLabel: 'Steam 官方 6 套主题 + 透明毛玻璃试穿',
+      originLabel: '6 套官方主题 + 透明试穿',
       appId: themeAppId,
       marketUrl: null,
       shopUrl: themeAppId
         ? 'https://store.steampowered.com/points/shop/app/' + themeAppId
         : 'https://store.steampowered.com/points/shop/c/profilebundles',
       assetUrl: '',
+      previewAssets: [],
       editable: true,
-      hint: '可在右侧一键切换 Steam 官方 6 套免费主题（默认/夏日/午夜/钢铁/宇宙/深色模式），或实时开启「Dying Light 2 同款透明毛玻璃」预览效果！',
+      hint: '一键试穿 Steam 官方 6 套免费主题或 Dying Light 2 透明毛玻璃骨架。',
     };
 
     window.parent.postMessage({ type: 'SDIY_PARTS_DETECTED', parts: Object.values(detectedParts) }, '*');
   }
 
-  function highlightSelected(partId) {
+  function highlightSelected(partId, shouldScroll) {
     document.querySelectorAll('[data-sdiy-selected="true"]').forEach((el) => el.removeAttribute('data-sdiy-selected'));
     if (!partId) return;
     const target = document.querySelector('[data-sdiy-part="' + partId + '"]');
     if (target) {
       target.setAttribute('data-sdiy-selected', 'true');
+      if (shouldScroll && partId !== 'background' && partId !== 'theme') {
+        try {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (_e) {}
+      }
     }
   }
 
@@ -603,7 +750,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
     const pid = target.getAttribute('data-sdiy-part');
     const info = detectedParts[pid];
     if (!info) return;
-    const tag = info.originType === 'steam_shop' ? '🛒 Steam商店' : info.originType === 'custom_diy' ? '🎨 自定义DIY' : '⚙ 可切换';
+    const tag = info.originType === 'steam_shop' ? '🛒 商店' : info.originType === 'custom_diy' ? '🎨 DIY' : '⚙ 切换';
     badgeEl.textContent = tag + ' · ' + info.title;
     badgeEl.style.left = Math.min(window.innerWidth - 280, e.clientX + 14) + 'px';
     badgeEl.style.top = Math.max(12, e.clientY - 30) + 'px';
@@ -617,7 +764,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
     const pid = target.getAttribute('data-sdiy-part');
     const info = detectedParts[pid];
     if (!info) return;
-    highlightSelected(pid);
+    highlightSelected(pid, false);
     window.parent.postMessage({ type: 'SDIY_ELEMENT_SELECTED', part: info }, '*');
   }, true);
 
@@ -714,7 +861,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
     const fgUrl = ov.fgPreviewUrl || '';
     const tf = 'translate(' + (ov.fgOffsetX || 0) + 'px,' + (ov.fgOffsetY || 0) + 'px) scale(' + (ov.fgScale || 1) + ')';
 
-    // 1. 精选单图 630px
     if (mode === 'featured') {
       const main = composed.find((x) => x.id === 'featured_main');
       if (main) {
@@ -729,7 +875,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       );
     }
 
-    // 2. 双联艺术作品 506 + 9 + 100px
     if (mode === 'artwork_dual') {
       const left = composed.find((x) => x.id === 'artwork_left');
       const right = composed.find((x) => x.id === 'artwork_right');
@@ -755,7 +900,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       );
     }
 
-    // 3. 创意工坊 5 连展柜 (5 × 122px 显示 / 5 × 150px 源图，缝 4px)
     if (mode === 'workshop_5') {
       const tiles = [];
       const dispH = Math.min(h, 620);
@@ -779,7 +923,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       return '<div class="sdiy-strip-wrap">' + tiles.join('') + '</div>';
     }
 
-    // 4. 截图展柜 4 连布局 (506 主图 + 右侧 3 × 100 竖排小格)
     if (mode === 'screenshot_4') {
       const main = composed.find((x) => x.id === 'screenshot_main');
       const s1 = composed.find((x) => x.id === 'screenshot_side_1');
@@ -819,7 +962,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       );
     }
 
-    // 5. 我的指南展柜 4 连图 (4 × 150px，缝 4px，总宽 612px)
     const dispH = Math.min(h, 480);
     const guideTiles = [];
     for (let i = 1; i <= 4; i++) {
@@ -855,7 +997,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       return;
     }
 
-    // 先还原再打补丁，确保切回时干净无残留
     avatarWrap.innerHTML = origAvatarHTML;
 
     if (hasCustomAv) {
@@ -864,7 +1005,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const avOx = Number(p.avatarOffsetX || 0);
       const avOy = Number(p.avatarOffsetY || 0);
 
-      // 完整覆写 <picture>/<source srcset> 与 <img>（Steam 头像采用 <picture>，只改 img.src 会无效）
       avatarWrap.querySelectorAll('picture source').forEach((s) => {
         if (targetSrc) s.setAttribute('srcset', targetSrc);
       });
@@ -878,7 +1018,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
           img.style.height = '100%';
           img.style.transform = 'translate(' + avOx + 'px,' + avOy + 'px) scale(' + avScale + ')';
         } else if (p.avatarMatchBg) {
-          // 实时模拟背景融图联动头像效果：在 1920px 基准上取 (498, 36) 坐标对齐
           const bgCandidates = [
             document.querySelector('.no_header.profile_page'),
             document.querySelector('.profile_page.has_profile_background'),
@@ -943,7 +1082,20 @@ MIRROR_BRIDGE_SCRIPT = r"""
 
   function applyCustomInfoBox(box) {
     const existingInjected = document.getElementById('sdiy-injected-infobox');
-    if (!box || !box.enabled) {
+    // 若用户选中的是页面上原有的某个自定义信息框，则就地替换，不额外重复插入
+    const targetId = box && box.targetPartId;
+    Object.entries(showcaseRegistry).forEach(([pid, entry]) => {
+      if (entry.kind !== 'info_box') return;
+      if (box && box.enabled && targetId === pid) {
+        if (entry.headerEl && box.title) entry.headerEl.textContent = box.title;
+        if (entry.contentEl) entry.contentEl.innerHTML = renderBbcodeToSteamHtml(box.body || '');
+      } else {
+        if (entry.headerEl && entry.origHeader) entry.headerEl.textContent = entry.origHeader;
+        if (entry.contentEl && entry.origHTML !== null) entry.contentEl.innerHTML = entry.origHTML;
+      }
+    });
+
+    if (!box || !box.enabled || (targetId && showcaseRegistry[targetId]?.kind === 'info_box')) {
       if (existingInjected) existingInjected.remove();
       return;
     }
@@ -970,7 +1122,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
     if (!msg) return;
 
     if (msg.type === 'SDIY_SELECT_PART') {
-      highlightSelected(msg.partId);
+      highlightSelected(msg.partId, Boolean(msg.scroll));
       return;
     }
 
@@ -987,6 +1139,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
     if (p.showOriginal) {
       Object.values(showcaseRegistry).forEach((entry) => {
         if (entry.contentEl && entry.origHTML !== null) entry.contentEl.innerHTML = entry.origHTML;
+        if (entry.headerEl && entry.origHeader) entry.headerEl.textContent = entry.origHeader;
       });
       const sumEl = document.querySelector('.profile_summary');
       if (sumEl && origSummaryHTML !== null) sumEl.innerHTML = origSummaryHTML;
@@ -1004,10 +1157,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       return;
     }
 
-    // 1. 主题与透明模式
     applySteamTheme(p.themeId || 'original');
 
-    // 2. 背景覆盖 & 原始 1920 / 全屏铺满切换
     const pageEl = document.querySelector('.no_header.profile_page') || document.body;
     const vidWrap = document.querySelector('.profile_animated_background');
     if (origBgStyle === null) origBgStyle = pageEl.getAttribute('style') || '';
@@ -1033,7 +1184,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       if (vidWrap) vidWrap.style.display = origVideoDisplay;
     }
 
-    // 3. 昵称与个人简介
     const personaEl = document.querySelector('.actual_persona_name');
     if (personaEl) {
       if (origPersonaName === null) origPersonaName = personaEl.textContent.trim();
@@ -1049,13 +1199,9 @@ MIRROR_BRIDGE_SCRIPT = r"""
       }
     }
 
-    // 4. 头像与头像框试穿
     applyAvatarAndFrame(p);
-
-    // 5. 自定义信息框展柜实时预览
     applyCustomInfoBox(p.customInfoBox);
 
-    // 6. 多展柜独立覆盖渲染
     const overrides = p.showcaseOverrides || {};
     Object.keys(showcaseRegistry).forEach((partId) => {
       const entry = showcaseRegistry[partId];
@@ -1075,6 +1221,10 @@ MIRROR_BRIDGE_SCRIPT = r"""
   } else {
     scanAndTagParts();
   }
+  // 图片加载完毕后再刷新一次真实像素宽高，避免出现 0×0 / 506×0
+  window.addEventListener('load', function () {
+    setTimeout(scanAndTagParts, 350);
+  });
   window.parent.postMessage({ type: 'SDIY_MIRROR_READY' }, '*');
 })();
 </script>
