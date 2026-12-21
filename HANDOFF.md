@@ -1,6 +1,6 @@
 # HANDOFF.md — 会话交接单（Steam AI 个人资料主题 DIY）
 
-> 更新时间：2026-12-22 01:00 | GitHub 仓库：`https://github.com/TheRedPandaz/steam-ai-profile-diy`（分支 `main`）
+> 更新时间：2026-12-22 01:35 | GitHub 仓库：`https://github.com/TheRedPandaz/steam-ai-profile-diy`（分支 `main`）
 
 ## 1. 当前已完成状态（全部已实测并推送 `main`）
 
@@ -12,12 +12,12 @@
    - **完整多视图分栏架构**：最左侧主导航栏（`DIY 工作台`、`导出与同步`、`创意工坊 / 社区`、底部连接状态与社区账号登录/注册）。
    - **真实 1:1 Steam 主页内嵌镜像（`LiveSteamFrame.tsx`）**：输入任意 Steam 链接/SteamID64（自动清洗 `?query`/`#hash`）直接将真实 Steam 主页框入画布，不跳转不遮挡 UI；支持自适应缩放、**全屏「真实网页预览」+「闪回 DIY 界面 (ESC)」**、「按住对比原主页」。
    - **交互式元素点选与来源识别（`ElementInspector.tsx`）**：点击预览中任意模块（头像框、头像、简介、展柜、徽章、背景、特殊透明主题）自动判定 `Steam 商店` vs `自定义 DIY`，实时解析 `AppID` 对应的 Steam 真实游戏名，徽章直达 `/my/gamecards/<appid>/`（批量买卡合成）与 SteamCardExchange，背景/头像框/主题直达社区市场与点数商店。
-   - **独立实时编辑与回退**：展柜替换立绘、自定义背景、自定义 BBCode 简介（带快捷插入工具栏 + 导入时自动同步被导入账号原文）均支持**毫秒级实时预览 + 各自独立回退按钮**。
+   - **全槽位 Steam DIY 与多展柜独立编辑（`ElementInspector.tsx` + `MiniProfileModal.tsx`）**：自动识别页面**全部**展柜（`精选艺术作品 #1/#2`、`双联艺术作品`、`创意工坊 5 连`、`截图 4 连`、`指南 4 连`、`自定义信息框`、`徽章收藏家`、`成就展柜`），支持每个展柜独立换图/切图与独立回退；支持 **184×184 自定义头像与背景融图联动头像**、**头像框光环/PNG 试穿**、**官方 6 套配色主题 + 透明毛玻璃实时切换**、**背景原始 1920/全屏模式**、**昵称与 BBCode 简介**、**自定义信息框（8,000 字 BBCode + 模板实时插入）**、**640×570 迷你资料卡悬浮窗预览**，以及滑块参数区一键**「恢复默认」**。
    - **独立全屏「主题创意工坊」（`WorkshopPage.tsx`）**：3 列社区画廊，支持标签/搜索、点赞收藏、一键实时预览/导入 DIY、复制分享 JSON、粘贴导入他人 JSON、发布当前方案到社区。
 2. **FastAPI 后端（`apps/api`，Python `.venv`，端口 `8765`）**
-   - Steam 公开资料抓取（`steam_importer.py`）、真实主页镜像与元素侦测注入（`steam_mirror.py`）、AppID 真实游戏名解析（`/api/steam/resolve-asset`）。
-   - 图像处理与融色（`image_pipeline.py`：原生 Alpha / 可选 `rembg` / 边缘泛洪 + Light Wrap 环境光融色 + 630px / 506+9+100px 精确合成）。
-   - 合规媒体导出（`media_exporter.py`：静态 PNG / 程序化呼吸+星尘微动效 GIF，FFmpeg 两遍 `palettegen/paletteuse` 自适应降色严格 `≤ 5 MiB`，可选 `0x3B → 0x21` 尾字节补丁与 ZIP 打包）。
+   - Steam 公开资料抓取（`steam_importer.py`）、真实主页镜像与全槽位多展柜侦测注入（`steam_mirror.py`）、AppID 真实游戏名解析（`/api/steam/resolve-asset`）。
+   - 图像处理与融色（`image_pipeline.py`：原生 Alpha / 可选 `rembg` / 边缘泛洪 + Light Wrap 环境光融色 + 精选 `630px` / 双联 `506+9+100px` / 创意工坊 `5×150px` / 截图 `506+3×100px` / 指南 `4×150px` 精确切图 + `184×184` 头像生成）。
+   - 合规媒体导出（`media_exporter.py`：静态 PNG / 程序化呼吸+星尘微动效 GIF，FFmpeg 两遍 `palettegen/paletteuse` 自适应降色严格 `≤ 5 MiB` / 指南封面 `≤ 2 MiB`，可选 `0x3B → 0x21` 尾字节补丁、创意工坊 `100px` 透明垫片与高度回写、随包打包头像与信息框 BBCode 文本）。
    - 生产级账号与社区持久化（`database.py` + `models.py` + `auth.py` + `theme_workshop.py` + `sync_jobs.py`）：邮箱注册/登录（`scrypt` + JWT）、Steam OpenID 2.0 一键登录验签、SQLAlchemy（生产 PostgreSQL 16 / 本地零配置 SQLite 自动回退）。
    - 生产部署套件：`apps/api/Dockerfile`（内置 `ffmpeg` + `gifsicle`）、`docker-compose.yml`、`.env.example`、`docs/DEPLOYMENT.md`。
 3. **Chrome / Edge MV3 同步插件（`apps/extension`）**
