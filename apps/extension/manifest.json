@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Steam AI 个人资料主题 DIY 同步助手",
+  "version": "0.1.0",
+  "description": "零密码/零Cookie外泄：一键采集 Steam 真实主页到工作台，在官方上传页自动注入长图参数、GIF 尾字节补丁与简介差异回填。",
+  "permissions": ["storage", "downloads", "activeTab"],
+  "host_permissions": [
+    "https://steamcommunity.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Steam AI 主题 DIY 助手"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1:5173/*", "http://localhost:5173/*"],
+      "js": ["content-web.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://steamcommunity.com/*"],
+      "js": ["content-steam.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

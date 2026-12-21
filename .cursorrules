@@ -1,0 +1,7 @@
+You are working on "Steam AI Profile Theme DIY" (Web 1:1 Workbench + FastAPI + Chrome MV3 Extension + Theme Workshop + Agent CLI).
+Always read AGENTS.md first before making changes or running workflows.
+Key rules:
+1. Enforce Steam 2026-12 limits: max 5 MiB per file (safe target <= 4.85 MiB), Featured 630px, Dual Artwork 506 + 9px gap + 100px.
+2. Never ask for Steam passwords or send Steam cookies to any backend.
+3. For user customization requests, prefer running `apps/api/.venv/bin/python scripts/steam_diy_cli.py` or starting `pnpm dev:api` + `pnpm dev:web`.
+4. Community themes live in `themes/official-themes.json` and `themes/community/*.json` following `themes/SCHEMA.json`.

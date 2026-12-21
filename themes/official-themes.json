@@ -1,0 +1,146 @@
+[
+  {
+    "id": "nebula-rei-transparent",
+    "name": "星云紫绿 · 透明长图立绘风",
+    "author": "Zero./gg (官方首发)",
+    "description": "紫绿深空星云配合半透明个人资料卡片 + 630px 精选艺术作品长图，轻环境光融边与蓝色整活简介，经典二次元高颜值配方。",
+    "tags": ["二次元", "透明主题", "精选630px", "星云"],
+    "recommended_steam_items": {
+      "special_profile": "Dying Light 2 Stay Human Profile (10,000 点数)",
+      "background_hint": "任意紫绿/深空星云类静态或动态点数商店背景"
+    },
+    "showcase": {
+      "mode": "featured",
+      "blend_mode": "baked",
+      "height": 840,
+      "export_format": "gif",
+      "add_particles": true,
+      "patch_hex21": false
+    },
+    "style": {
+      "preset_id": "nebula-violet",
+      "background_url": "",
+      "css_gradient": "radial-gradient(circle at 20% 35%, rgba(16,185,129,0.58), transparent 45%), radial-gradient(circle at 78% 60%, rgba(192,38,211,0.62), transparent 50%), radial-gradient(circle at 50% 20%, rgba(59,7,100,0.92), #07050f 85%)",
+      "accent_color": "#a855f7",
+      "secondary_color": "#10b981",
+      "is_transparent_theme": true,
+      "light_wrap": 0.30,
+      "color_match": 0.16,
+      "fg_scale": 1.05,
+      "fg_offset_x": 0,
+      "fg_offset_y": 12
+    },
+    "bio": {
+      "template_id": "vac-meme",
+      "bbcode": "[h1]591512651个记录在案的 摸鱼封禁 | 信息[/h1]\n[b]状态：[/b]星云之下，保持热爱 · [spoiler]欢迎加好友一起开黑[/spoiler]"
+    }
+  },
+  {
+    "id": "cyber-neon-dual",
+    "name": "赛博夜之城 · 双联破框风",
+    "author": "SteamDIY Community",
+    "description": "青粉赛博霓虹配色 + 506+9+100px 经典双联艺术作品切割，强边缘霓虹光晕与极客终端 README 简介。",
+    "tags": ["赛博朋克", "双联506+100", "霓虹", "极客"],
+    "recommended_steam_items": {
+      "special_profile": "Cyberpunk 2077 / Dying Light 2 透明资料包",
+      "background_hint": "霓虹都市 / 赛博夜景动态背景"
+    },
+    "showcase": {
+      "mode": "artwork_dual",
+      "blend_mode": "baked",
+      "height": 820,
+      "export_format": "gif",
+      "add_particles": true,
+      "patch_hex21": false
+    },
+    "style": {
+      "preset_id": "cyber-neon",
+      "background_url": "",
+      "css_gradient": "radial-gradient(circle at 15% 25%, rgba(6,182,212,0.58), transparent 45%), radial-gradient(circle at 85% 75%, rgba(244,63,94,0.58), transparent 45%), linear-gradient(135deg, #050816 0%, #0f172a 50%, #1e1b4b 100%)",
+      "accent_color": "#06b6d4",
+      "secondary_color": "#f43f5e",
+      "is_transparent_theme": true,
+      "light_wrap": 0.38,
+      "color_match": 0.24,
+      "fg_scale": 1.0,
+      "fg_offset_x": -18,
+      "fg_offset_y": 0
+    },
+    "bio": {
+      "template_id": "terminal-readme",
+      "bbcode": "[h1]$ whoami -> NIGHT_CITY_RUNNER[/h1]\n┌──────────────────────────┐\n│ [b]ROLE[/b]   : FPS / 独立游戏玩家\n│ [b]STATUS[/b] : 在线潜入中...\n└──────────────────────────┘"
+    }
+  },
+  {
+    "id": "obsidian-noir-minimal",
+    "name": "极简暗黑 · 电影黑白红",
+    "author": "SteamDIY Community",
+    "description": "高对比暗黑电影感，适合魂系、枪战或黑白线稿立绘；关闭粒子，主打极清静态 PNG 细节与克制留白。",
+    "tags": ["极简", "暗黑", "电影感", "静态高清"],
+    "recommended_steam_items": {
+      "special_profile": "默认暗黑或 Midnight 主题（无需花点数）",
+      "background_hint": "纯黑/暗红烟雾/极简网格背景"
+    },
+    "showcase": {
+      "mode": "featured",
+      "blend_mode": "baked",
+      "height": 760,
+      "export_format": "png",
+      "add_particles": false,
+      "patch_hex21": false
+    },
+    "style": {
+      "preset_id": "obsidian-minimal",
+      "background_url": "",
+      "css_gradient": "radial-gradient(circle at 50% 0%, rgba(239,68,68,0.24), transparent 55%), linear-gradient(180deg, #111318 0%, #090a0d 100%)",
+      "accent_color": "#e5e7eb",
+      "secondary_color": "#ef4444",
+      "is_transparent_theme": false,
+      "light_wrap": 0.16,
+      "color_match": 0.28,
+      "fg_scale": 0.96,
+      "fg_offset_x": 0,
+      "fg_offset_y": 0
+    },
+    "bio": {
+      "template_id": "minimal-vapor",
+      "bbcode": "[b]OBSIDIAN // NOIR[/b]\n[i]“Less noise, more frames.”[/i]\n[spoiler]礼貌交流 · 不接陌生交易[/spoiler]"
+    }
+  },
+  {
+    "id": "sakura-dream-glass",
+    "name": "樱粉柔光 · 透明玻璃档案",
+    "author": "SteamDIY Community",
+    "description": "柔和粉紫氛围底色 + 透明前景通道模式，专为配合点数商店动态樱花/极光背景设计，附角色档案卡简介。",
+    "tags": ["二次元", "唯美", "透明前景", "角色卡"],
+    "recommended_steam_items": {
+      "special_profile": "Dying Light 2 或冬季特卖透明资料包",
+      "background_hint": "粉色樱花 / 柔光落日动态背景"
+    },
+    "showcase": {
+      "mode": "featured",
+      "blend_mode": "transparent",
+      "height": 860,
+      "export_format": "png",
+      "add_particles": false,
+      "patch_hex21": false
+    },
+    "style": {
+      "preset_id": "nebula-violet",
+      "background_url": "",
+      "css_gradient": "radial-gradient(circle at 30% 25%, rgba(244,114,182,0.52), transparent 50%), radial-gradient(circle at 75% 70%, rgba(167,139,250,0.48), transparent 50%), linear-gradient(160deg, #1c1026 0%, #0f0a19 100%)",
+      "accent_color": "#f472b6",
+      "secondary_color": "#a78bfa",
+      "is_transparent_theme": true,
+      "light_wrap": 0.24,
+      "color_match": 0.12,
+      "fg_scale": 1.0,
+      "fg_offset_x": 0,
+      "fg_offset_y": 0
+    },
+    "bio": {
+      "template_id": "anime-card",
+      "bbcode": "[h1]✦ SAKURA ARCHIVE // PROFILE[/h1]\n────────────────────────\n[b]常玩游戏：[/b]JRPG · 视觉小说 · 音游\n[b]签名：[/b][i]愿每一次相遇都恰逢其时。[/i]"
+    }
+  }
+]

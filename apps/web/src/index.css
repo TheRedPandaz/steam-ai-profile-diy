@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+}
+
+.steam-glass-card {
+  background: linear-gradient(180deg, rgba(28, 18, 42, 0.52) 0%, rgba(18, 14, 28, 0.62) 100%);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.steam-opaque-card {
+  background: linear-gradient(180deg, rgba(24, 29, 38, 0.94) 0%, rgba(16, 20, 27, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}

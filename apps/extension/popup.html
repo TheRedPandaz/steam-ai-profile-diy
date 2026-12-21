@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 14px;
+        background: #0f131c;
+        color: #f1f5f9;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 6px;
+        color: #e879f9;
+      }
+      p {
+        margin: 0 0 12px;
+        color: #94a3b8;
+        line-height: 1.5;
+      }
+      button {
+        width: 100%;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        border: none;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .primary {
+        background: linear-gradient(90deg, #c026d3, #0891b2);
+        color: white;
+      }
+      .secondary {
+        background: #1e293b;
+        color: #e2e8f0;
+      }
+      #msg {
+        font-size: 11px;
+        color: #34d399;
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Steam AI 主题 DIY 助手</h1>
+    <p>零密码托管：仅操作你当前已登录的 Steam 网页标签页。</p>
+    <button id="btn-scrape" class="primary">采集当前 Steam 主页到工作台</button>
+    <button id="btn-studio" class="secondary">打开本地 DIY 工作台</button>
+    <button id="btn-upload" class="secondary">前往 Steam 艺术作品上传页</button>
+    <div id="msg"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

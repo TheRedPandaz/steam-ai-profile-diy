@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SteamProfileDIYTheme",
+  "type": "object",
+  "required": ["id", "name", "author", "tags", "showcase", "style", "bio"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "name": { "type": "string" },
+    "author": { "type": "string" },
+    "description": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "recommended_steam_items": {
+      "type": "object",
+      "properties": {
+        "special_profile": { "type": "string" },
+        "background_hint": { "type": "string" }
+      }
+    },
+    "showcase": {
+      "type": "object",
+      "required": ["mode", "blend_mode", "height", "export_format"],
+      "properties": {
+        "mode": { "enum": ["featured", "artwork_dual"] },
+        "blend_mode": { "enum": ["baked", "transparent"] },
+        "height": { "type": "integer", "minimum": 320, "maximum": 2000 },
+        "export_format": { "enum": ["png", "gif"] },
+        "add_particles": { "type": "boolean" },
+        "patch_hex21": { "type": "boolean" }
+      }
+    },
+    "style": {
+      "type": "object",
+      "required": ["preset_id", "is_transparent_theme", "light_wrap", "color_match"],
+      "properties": {
+        "preset_id": { "type": "string" },
+        "background_url": { "type": "string" },
+        "css_gradient": { "type": "string" },
+        "accent_color": { "type": "string" },
+        "secondary_color": { "type": "string" },
+        "is_transparent_theme": { "type": "boolean" },
+        "light_wrap": { "type": "number", "minimum": 0, "maximum": 0.6 },
+        "color_match": { "type": "number", "minimum": 0, "maximum": 0.45 },
+        "fg_scale": { "type": "number" },
+        "fg_offset_x": { "type": "integer" },
+        "fg_offset_y": { "type": "integer" }
+      }
+    },
+    "bio": {
+      "type": "object",
+      "required": ["bbcode"],
+      "properties": {
+        "template_id": { "type": "string" },
+        "bbcode": { "type": "string" }
+      }
+    }
+  }
+}
