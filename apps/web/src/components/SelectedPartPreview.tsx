@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExternalLink, ShoppingBag, Store, Maximize2, X, Layers, Sparkles } from 'lucide-react';
 import { STEAM_THEMES, type ShowcaseMode, type SteamThemeId } from '@steam-diy/steam-specs';
 import type { DetectedSteamPart, ShowcaseSlotConfig } from './ElementInspector';
@@ -81,6 +81,12 @@ export const SelectedPartPreview: React.FC<SelectedPartPreviewProps> = ({
   const isImageShowcase = part.showcaseKind === 'image_showcase' || part.id.startsWith('showcase_');
   const hasEditedShowcase = Boolean(isImageShowcase && showcaseConfig?.fgPreviewUrl);
   const showEdited = viewMode === 'edited' && hasEditedShowcase;
+
+  // 切换选中模块或回退自定义图后，自动恢复对应预览视图并关闭旧灯箱
+  useEffect(() => {
+    setViewMode(hasEditedShowcase ? 'edited' : 'original');
+    setLightboxUrl(null);
+  }, [part.id, hasEditedShowcase]);
 
   const renderShowcaseStage = () => {
     if (showEdited && showcaseConfig?.fgPreviewUrl) {

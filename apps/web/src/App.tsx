@@ -37,6 +37,8 @@ import { MiniProfileModal } from './components/MiniProfileModal';
 
 type NavPage = 'studio' | 'workshop' | 'sync';
 
+const DEFAULT_STEAM_URL = 'https://steamcommunity.com/profiles/76561198870858542';
+
 const DEFAULT_PROFILE: ProfileSnapshot = {
   steam_id: '76561198870858542',
   persona_name: 'Zero./gg',
@@ -95,8 +97,8 @@ export default function App() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>('nebula-violet');
 
   const [profile, setProfile] = useState<ProfileSnapshot>(DEFAULT_PROFILE);
-  const [steamQuery, setSteamQuery] = useState<string>('');
-  const [mirrorUrl, setMirrorUrl] = useState<string | null>(null);
+  const [steamQuery, setSteamQuery] = useState<string>(DEFAULT_STEAM_URL);
+  const [mirrorUrl, setMirrorUrl] = useState<string | null>(DEFAULT_STEAM_URL);
   const [importLoading, setImportLoading] = useState(false);
   const [importError, setImportError] = useState<string>('');
 
@@ -186,6 +188,11 @@ export default function App() {
         if (data.info_box_templates) setInfoBoxTemplates(data.info_box_templates);
       })
       .catch(() => {});
+
+    // 首次打开自动拉取默认 Steam 主页的元数据，确保头像、背景、等级等信息同步到位
+    importSteamProfile(DEFAULT_STEAM_URL)
+      .then((snap) => setProfile(snap))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -205,7 +212,24 @@ export default function App() {
   }, []);
 
   const handlePartsDetected = useCallback((parts: DetectedSteamPart[]) => {
-    setDetectedParts(parts);
+    setDetectedParts((prev) => {
+      const prevMap = new Map(prev.map((p) => [p.id, p]));
+      return parts.map((nextPart) => {
+        const old = prevMap.get(nextPart.id);
+        if (!old) return nextPart;
+        const nextHasAssets = Boolean(nextPart.assetUrl || (nextPart.previewAssets && nextPart.previewAssets.length > 0));
+        const oldHasAssets = Boolean(old.assetUrl || (old.previewAssets && old.previewAssets.length > 0));
+        if (!nextHasAssets && oldHasAssets) {
+          return {
+            ...nextPart,
+            assetUrl: old.assetUrl,
+            previewAssets: old.previewAssets,
+            dimensions: nextPart.dimensions || old.dimensions,
+          };
+        }
+        return nextPart;
+      });
+    });
 
     const imageParts = parts.filter((p) => p.showcaseKind === 'image_showcase');
     if (imageParts.length > 0) {

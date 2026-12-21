@@ -171,6 +171,10 @@ MIRROR_BRIDGE_SCRIPT = r"""
   let inspectEnabled = true;
 
   const showcaseRegistry = {}; // partId -> { rootEl, contentEl, headerEl, origHTML, origHeader, defaultMode, kind }
+  const originalAssetCache = {}; // partId -> { assetUrl, previewAssets, dimensions } 防止换图后 window.load 二次扫描冲掉原图预览
+  let activePatchedShowcaseIds = new Set();
+  let isAvatarPatched = false;
+  let isBgPatched = false;
 
   function extractAppIdFromUrl(url) {
     if (!url) return null;
@@ -522,26 +526,31 @@ MIRROR_BRIDGE_SCRIPT = r"""
     }
 
     // 2. 个人头像
-    const avatarWrap = document.querySelector('.playerAvatar.profile_header_size');
-    const avatarImgs = avatarWrap ? Array.from(avatarWrap.querySelectorAll('img')).filter((i) => !i.closest('.profile_avatar_frame')) : [];
-    const avatarImg = avatarImgs[avatarImgs.length - 1];
-    if (avatarWrap && avatarImg) {
-      avatarWrap.setAttribute('data-sdiy-part', 'avatar');
-      if (origAvatarHTML === null) origAvatarHTML = avatarWrap.innerHTML;
-      const cls = classifyAssetUrl(avatarImg.src, 'avatar');
-      detectedParts.avatar = {
-        id: 'avatar',
-        title: '个人头像 (Avatar · 184×184)',
-        originType: cls.originType === 'steam_shop' ? 'steam_shop' : 'custom_diy',
-        originLabel: cls.originType === 'steam_shop' ? '点数商店动态头像' : '自定义上传头像',
-        appId: cls.appId,
-        shopUrl: cls.shopUrl,
-        assetUrl: avatarImg.src,
-        previewAssets: [{ url: avatarImg.src, width: 184, height: 184, role: 'avatar', label: '原头像' }],
-        dimensions: '184×184 px',
-        editable: true,
-        hint: '支持上传 184×184 自定义头像，或一键生成与 1920 背景无缝对齐的联动头像。',
-      };
+    if (isAvatarPatched && originalAssetCache.avatar) {
+      detectedParts.avatar = originalAssetCache.avatar;
+    } else {
+      const avatarWrap = document.querySelector('.playerAvatar.profile_header_size');
+      const avatarImgs = avatarWrap ? Array.from(avatarWrap.querySelectorAll('img')).filter((i) => !i.closest('.profile_avatar_frame')) : [];
+      const avatarImg = avatarImgs[avatarImgs.length - 1];
+      if (avatarWrap && avatarImg && !avatarImg.src.startsWith('blob:')) {
+        avatarWrap.setAttribute('data-sdiy-part', 'avatar');
+        if (origAvatarHTML === null) origAvatarHTML = avatarWrap.innerHTML;
+        const cls = classifyAssetUrl(avatarImg.src, 'avatar');
+        detectedParts.avatar = {
+          id: 'avatar',
+          title: '个人头像 (Avatar · 184×184)',
+          originType: cls.originType === 'steam_shop' ? 'steam_shop' : 'custom_diy',
+          originLabel: cls.originType === 'steam_shop' ? '点数商店动态头像' : '自定义上传头像',
+          appId: cls.appId,
+          shopUrl: cls.shopUrl,
+          assetUrl: avatarImg.src,
+          previewAssets: [{ url: avatarImg.src, width: 184, height: 184, role: 'avatar', label: '原头像' }],
+          dimensions: '184×184 px',
+          editable: true,
+          hint: '支持上传 184×184 自定义头像，或一键生成与 1920 背景无缝对齐的联动头像。',
+        };
+        originalAssetCache.avatar = detectedParts.avatar;
+      }
     }
 
     // 3. 昵称与个人简介
@@ -571,9 +580,17 @@ MIRROR_BRIDGE_SCRIPT = r"""
     let imageShowcaseCount = 0;
     let hasRealInfoBox = false;
     allShowcases.forEach((scRoot, idx) => {
+      const partId = 'showcase_' + idx;
+      // 若该展柜当前正处于 DIY 覆写状态，保留原始缓存信息，绝不用临时替换 DOM 覆盖原图数据
+      if (activePatchedShowcaseIds.has(partId) && originalAssetCache[partId]) {
+        const cached = originalAssetCache[partId];
+        detectedParts[partId] = cached;
+        if (cached.showcaseKind === 'image_showcase') imageShowcaseCount++;
+        if (cached.showcaseKind === 'info_box') hasRealInfoBox = true;
+        return;
+      }
       const meta = detectShowcaseMeta(scRoot, idx);
       if (!meta) return;
-      const partId = 'showcase_' + idx;
       scRoot.setAttribute('data-sdiy-part', partId);
       if (!showcaseRegistry[partId]) {
         showcaseRegistry[partId] = {
@@ -588,7 +605,12 @@ MIRROR_BRIDGE_SCRIPT = r"""
       }
       if (meta.kind === 'image_showcase') imageShowcaseCount++;
       if (meta.kind === 'info_box') hasRealInfoBox = true;
-      detectedParts[partId] = {
+      const prevCache = originalAssetCache[partId];
+      const finalAssetUrl =
+        meta.assetUrl && !meta.assetUrl.startsWith('blob:') ? meta.assetUrl : (prevCache?.assetUrl || '');
+      const validPreviewAssets = (meta.previewAssets || []).filter((a) => a.url && !a.url.startsWith('blob:'));
+      const finalPreviewAssets = validPreviewAssets.length > 0 ? validPreviewAssets : (prevCache?.previewAssets || []);
+      const partObj = {
         id: partId,
         title: meta.title,
         showcaseKind: meta.kind,
@@ -599,13 +621,17 @@ MIRROR_BRIDGE_SCRIPT = r"""
         appId: meta.appId || null,
         marketUrl: meta.marketUrl || null,
         shopUrl: meta.shopUrl || null,
-        assetUrl: meta.assetUrl || '',
-        previewAssets: meta.previewAssets || [],
-        dimensions: meta.dimensions || undefined,
+        assetUrl: finalAssetUrl,
+        previewAssets: finalPreviewAssets,
+        dimensions: meta.dimensions || prevCache?.dimensions || undefined,
         textPreview: meta.textPreview || undefined,
         editable: meta.editable,
         hint: meta.hint,
       };
+      detectedParts[partId] = partObj;
+      if (finalAssetUrl || finalPreviewAssets.length > 0 || !prevCache) {
+        originalAssetCache[partId] = partObj;
+      }
     });
 
     if (imageShowcaseCount === 0) {
@@ -672,35 +698,41 @@ MIRROR_BRIDGE_SCRIPT = r"""
     // 6. 背景
     const pageEl = document.querySelector('.no_header.profile_page') || document.body;
     pageEl.setAttribute('data-sdiy-part', 'background');
-    const vidSource = document.querySelector('.profile_animated_background video source, .profile_animated_background video');
-    const styleBg = window.getComputedStyle(pageEl).backgroundImage || '';
-    const bgMatch = styleBg.match(/url\(["']?([^"')]+)["']?\)/);
-    const bgAssetUrl = (vidSource && (vidSource.src || vidSource.getAttribute('src'))) || (bgMatch ? bgMatch[1] : '');
-    const bgCls = classifyAssetUrl(bgAssetUrl, 'background');
+    if (isBgPatched && originalAssetCache.background) {
+      detectedParts.background = originalAssetCache.background;
+    } else {
+      const vidSource = document.querySelector('.profile_animated_background video source, .profile_animated_background video');
+      const styleBg = window.getComputedStyle(pageEl).backgroundImage || '';
+      const bgMatch = styleBg.match(/url\(["']?([^"')]+)["']?\)/);
+      const rawBgUrl = (vidSource && (vidSource.src || vidSource.getAttribute('src'))) || (bgMatch ? bgMatch[1] : '');
+      const bgAssetUrl = rawBgUrl && !rawBgUrl.startsWith('blob:') ? rawBgUrl : (originalAssetCache.background?.assetUrl || '');
+      const bgCls = classifyAssetUrl(bgAssetUrl, 'background');
+      detectedParts.background = {
+        id: 'background',
+        title: vidSource ? '动态资料背景 (Animated BG)' : '个人资料背景 (Background)',
+        assetName: vidSource ? '动态视频背景 (WebM/MP4)' : '静态资料背景',
+        originType: bgAssetUrl ? 'steam_shop' : 'default',
+        originLabel: bgAssetUrl ? '点数商店 / 市场背景' : '默认深色背景',
+        appId: bgCls.appId,
+        marketUrl: bgCls.appId
+          ? 'https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_' + bgCls.appId + '&category_753_item_class%5B%5D=tag_item_class_3'
+          : null,
+        shopUrl: bgCls.shopUrl || 'https://store.steampowered.com/points/shop/c/backgrounds',
+        assetUrl: bgAssetUrl,
+        previewAssets: bgAssetUrl
+          ? [{ url: bgAssetUrl, width: 1920, height: 1080, role: vidSource ? 'video' : 'background', label: vidSource ? '动态背景' : '背景原图' }]
+          : [],
+        editable: true,
+        hint: '支持上传 1920×1080 背景试看，并在「原始 1920 居中（融图推荐）」与「全屏铺满」间切换。',
+      };
+      if (bgAssetUrl) originalAssetCache.background = detectedParts.background;
+    }
+
     const isTransparent =
       document.body.className.includes('GameProfile') ||
       window.getComputedStyle(document.body).getPropertyValue('--gradient-background').includes('rgba(255, 255, 255, 0)');
     const themeAppMatch = document.body.className.match(/GameProfile_(\d+)_/);
     const themeAppId = themeAppMatch ? themeAppMatch[1] : (isTransparent ? '534380' : null);
-
-    detectedParts.background = {
-      id: 'background',
-      title: vidSource ? '动态资料背景 (Animated BG)' : '个人资料背景 (Background)',
-      assetName: vidSource ? '动态视频背景 (WebM/MP4)' : '静态资料背景',
-      originType: bgAssetUrl ? 'steam_shop' : 'default',
-      originLabel: bgAssetUrl ? '点数商店 / 市场背景' : '默认深色背景',
-      appId: bgCls.appId,
-      marketUrl: bgCls.appId
-        ? 'https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_' + bgCls.appId + '&category_753_item_class%5B%5D=tag_item_class_3'
-        : null,
-      shopUrl: bgCls.shopUrl || 'https://store.steampowered.com/points/shop/c/backgrounds',
-      assetUrl: bgAssetUrl,
-      previewAssets: bgAssetUrl
-        ? [{ url: bgAssetUrl, width: 1920, height: 1080, role: vidSource ? 'video' : 'background', label: vidSource ? '动态背景' : '背景原图' }]
-        : [],
-      editable: true,
-      hint: '支持上传 1920×1080 背景试看，并在「原始 1920 居中（融图推荐）」与「全屏铺满」间切换。',
-    };
 
     // 7. 配色主题与透明皮肤
     detectedParts.theme = {
@@ -1165,6 +1197,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
     if (vidWrap && origVideoDisplay === null) origVideoDisplay = vidWrap.style.display || '';
 
     const bgSizeCss = p.bgFitMode === 'fullscreen' ? 'cover' : '1920px auto';
+    isBgPatched = Boolean(p.overrideBgImage || p.overrideBgGradient);
+    isAvatarPatched = Boolean(p.avatarOverrideUrl || p.avatarMatchBg);
     if (p.overrideBgImage) {
       if (vidWrap) vidWrap.style.display = 'none';
       pageEl.style.backgroundImage = 'url("' + p.overrideBgImage + '")';
@@ -1203,17 +1237,31 @@ MIRROR_BRIDGE_SCRIPT = r"""
     applyCustomInfoBox(p.customInfoBox);
 
     const overrides = p.showcaseOverrides || {};
+    const nextPatched = new Set();
+    let anyRevertedMissingAssets = false;
     Object.keys(showcaseRegistry).forEach((partId) => {
       const entry = showcaseRegistry[partId];
       if (!entry || !entry.contentEl || entry.kind !== 'image_showcase') return;
       const ov = overrides[partId];
       const hasArt = ov && ((ov.composedPreviews && ov.composedPreviews.length > 0) || ov.fgPreviewUrl);
       if (!hasArt) {
+        const wasPatched = activePatchedShowcaseIds.has(partId);
         entry.contentEl.innerHTML = entry.origHTML;
+        if (wasPatched) {
+          const curPart = detectedParts[partId];
+          if (!curPart || (!curPart.assetUrl && (!curPart.previewAssets || curPart.previewAssets.length === 0))) {
+            anyRevertedMissingAssets = true;
+          }
+        }
       } else {
+        nextPatched.add(partId);
         entry.contentEl.innerHTML = renderShowcaseOverrideHtml(ov);
       }
     });
+    activePatchedShowcaseIds = nextPatched;
+    if (anyRevertedMissingAssets) {
+      setTimeout(scanAndTagParts, 50);
+    }
   });
 
   if (document.readyState === 'loading') {
