@@ -75,7 +75,9 @@ interface ElementInspectorProps {
   // 简介编辑
   bioTemplates: BioTemplate[];
   summaryBbcode: string;
+  overrideSummary: boolean;
   onSummaryChange: (v: string) => void;
+  onResetSummary: () => void;
   onJumpToExport: () => void;
 }
 
@@ -110,7 +112,9 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
   onColorMatchChange,
   bioTemplates,
   summaryBbcode,
+  overrideSummary,
   onSummaryChange,
+  onResetSummary,
   onJumpToExport,
 }) => {
   const activePart = parts.find((p) => p.id === selectedPartId) || parts.find((p) => p.id === 'showcase') || parts[0] || null;
@@ -300,8 +304,21 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
         {/* 3. 针对选中项的实时 DIY 编辑面板 */}
         {activePart?.id === 'summary' ? (
           <section className="space-y-3 pt-2 border-t border-white/[0.07]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              实时编辑个人简介 / BBCode
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                实时自定义个人简介 / BBCode
+              </div>
+              {overrideSummary && (
+                <button
+                  type="button"
+                  onClick={onResetSummary}
+                  className="text-[10px] text-rose-300 hover:text-rose-200 flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 transition cursor-pointer"
+                  title="回退为原 Steam 个人简介"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  回退原简介
+                </button>
+              )}
             </div>
             <BioStudio templates={bioTemplates} value={summaryBbcode} onChange={onSummaryChange} />
           </section>

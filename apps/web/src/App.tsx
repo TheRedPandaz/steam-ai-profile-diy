@@ -532,9 +532,14 @@ export default function App() {
                   onColorMatchChange={setColorMatch}
                   bioTemplates={bioTemplates}
                   summaryBbcode={summaryBbcode}
+                  overrideSummary={overrideSummary}
                   onSummaryChange={(v) => {
                     setSummaryBbcode(v);
                     setOverrideSummary(true);
+                  }}
+                  onResetSummary={() => {
+                    setOverrideSummary(false);
+                    setSummaryBbcode(profile.summary_raw || '');
                   }}
                   onJumpToExport={() => setNavPage('sync')}
                 />
