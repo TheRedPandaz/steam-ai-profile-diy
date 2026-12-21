@@ -1,0 +1,358 @@
+import React from 'react';
+import {
+  ShoppingBag,
+  Palette,
+  ExternalLink,
+  Upload,
+  Wand2,
+  Sliders,
+  Layers,
+  MousePointerClick,
+  Sparkles,
+} from 'lucide-react';
+import type { ShowcaseMode } from '@steam-diy/steam-specs';
+import type { BioTemplate } from '../lib/api';
+import { BioStudio } from './BioStudio';
+
+export interface DetectedSteamPart {
+  id: string;
+  title: string;
+  originType: 'steam_shop' | 'custom_diy' | 'default';
+  originLabel: string;
+  appId?: string | null;
+  shopUrl?: string | null;
+  assetUrl?: string;
+  dimensions?: string;
+  textPreview?: string;
+  editable: boolean;
+  hint: string;
+}
+
+interface ElementInspectorProps {
+  parts: DetectedSteamPart[];
+  selectedPartId: string | null;
+  onSelectPart: (partId: string) => void;
+  // 展柜 DIY 控件状态
+  showcaseMode: ShowcaseMode;
+  onShowcaseModeChange: (m: ShowcaseMode) => void;
+  blendMode: 'baked' | 'transparent';
+  onBlendModeChange: (m: 'baked' | 'transparent') => void;
+  height: number;
+  onHeightChange: (h: number) => void;
+  fgFile: File | null;
+  onFgChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  bgFile: File | null;
+  onBgChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  fgScale: number;
+  onFgScaleChange: (v: number) => void;
+  fgOffsetX: number;
+  onFgOffsetXChange: (v: number) => void;
+  fgOffsetY: number;
+  onFgOffsetYChange: (v: number) => void;
+  enableCutout: boolean;
+  onEnableCutoutChange: (v: boolean) => void;
+  lightWrap: number;
+  onLightWrapChange: (v: number) => void;
+  colorMatch: number;
+  onColorMatchChange: (v: number) => void;
+  // 简介编辑
+  bioTemplates: BioTemplate[];
+  summaryBbcode: string;
+  onSummaryChange: (v: string) => void;
+  onJumpToExport: () => void;
+}
+
+export const ElementInspector: React.FC<ElementInspectorProps> = ({
+  parts,
+  selectedPartId,
+  onSelectPart,
+  showcaseMode,
+  onShowcaseModeChange,
+  blendMode,
+  onBlendModeChange,
+  height,
+  onHeightChange,
+  fgFile,
+  onFgChange,
+  bgFile,
+  onBgChange,
+  fgScale,
+  onFgScaleChange,
+  fgOffsetX,
+  onFgOffsetXChange,
+  fgOffsetY,
+  onFgOffsetYChange,
+  enableCutout,
+  onEnableCutoutChange,
+  lightWrap,
+  onLightWrapChange,
+  colorMatch,
+  onColorMatchChange,
+  bioTemplates,
+  summaryBbcode,
+  onSummaryChange,
+  onJumpToExport,
+}) => {
+  const activePart = parts.find((p) => p.id === selectedPartId) || parts.find((p) => p.id === 'showcase') || parts[0] || null;
+
+  return (
+    <div className="h-full flex flex-col">
+      {/* 顶部标题 */}
+      <div className="px-4 py-3 border-b border-white/[0.07] flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <MousePointerClick className="w-4 h-4 text-indigo-400" />
+          <span className="text-xs font-semibold text-white">元素识别与编辑</span>
+        </div>
+        <span className="text-[10px] text-slate-500">点击左侧预览任意项</span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        {/* 1. 已识别页面元素总览列表 */}
+        {parts.length > 0 ? (
+          <section className="space-y-1.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              当前主页构成（已自动识别 {parts.length} 项）
+            </div>
+            <div className="space-y-1">
+              {parts.map((part) => {
+                const isSel = activePart?.id === part.id;
+                const isShop = part.originType === 'steam_shop';
+                const isDiy = part.originType === 'custom_diy';
+                return (
+                  <button
+                    key={part.id}
+                    onClick={() => onSelectPart(part.id)}
+                    className={`w-full text-left px-2.5 py-2 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
+                      isSel
+                        ? 'bg-indigo-500/15 border-indigo-400/50 text-white'
+                        : 'bg-white/[0.02] border-white/[0.06] text-slate-300 hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      {isShop ? (
+                        <ShoppingBag className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      ) : (
+                        <Palette className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      )}
+                      <span className="text-xs font-medium truncate">{part.title.split(' (')[0]}</span>
+                    </div>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-md shrink-0 font-medium ${
+                        isShop
+                          ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                          : isDiy
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                          : 'bg-white/[0.07] text-slate-400'
+                      }`}
+                    >
+                      {isShop ? 'Steam 商店' : isDiy ? '自定义 DIY' : '默认'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3.5 text-xs text-slate-400 leading-relaxed">
+            在顶部粘贴任意 Steam 主页链接点 <strong className="text-white">加载主页</strong>，系统会自动拆解该主页的头像框、背景、透明主题、展柜与简介，并判断每一项来自{' '}
+            <span className="text-amber-300">Steam 商店购买</span> 还是 <span className="text-emerald-300">玩家自定义 DIY</span>。
+          </div>
+        )}
+
+        {/* 2. 当前选中元素的来源判定详情卡 */}
+        {activePart && (
+          <section className="rounded-xl bg-white/[0.03] border border-white/[0.09] p-3.5 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-white">{activePart.title}</div>
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                      activePart.originType === 'steam_shop'
+                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                        : activePart.originType === 'custom_diy'
+                        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {activePart.originType === 'steam_shop' ? (
+                      <ShoppingBag className="w-3 h-3" />
+                    ) : (
+                      <Palette className="w-3 h-3" />
+                    )}
+                    {activePart.originLabel}
+                  </span>
+                  {activePart.appId && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-slate-300 border border-white/10">
+                      AppID: {activePart.appId}
+                    </span>
+                  )}
+                  {activePart.dimensions && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-slate-300 border border-white/10">
+                      {activePart.dimensions}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {activePart.assetUrl && !activePart.assetUrl.endsWith('.webm') && !activePart.assetUrl.endsWith('.mp4') && (
+              <div className="rounded-lg overflow-hidden bg-black/50 border border-white/10 max-h-32 flex items-center justify-center">
+                <img src={activePart.assetUrl} alt={activePart.title} className="max-h-32 object-contain" />
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">{activePart.hint}</p>
+
+            {activePart.shopUrl && (
+              <a
+                href={activePart.shopUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-medium text-amber-200 flex items-center justify-center gap-1.5 transition"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                前往 Steam 点数商店查看同款
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </section>
+        )}
+
+        {/* 3. 针对选中项的实时 DIY 编辑面板 */}
+        {activePart?.id === 'summary' ? (
+          <section className="space-y-3 pt-2 border-t border-white/[0.07]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              实时编辑个人简介 / BBCode
+            </div>
+            <BioStudio templates={bioTemplates} value={summaryBbcode} onChange={onSummaryChange} />
+          </section>
+        ) : (
+          <section className="space-y-4 pt-2 border-t border-white/[0.07]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-indigo-400" />
+              展柜与背景 DIY 替换
+            </div>
+
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-black/40 border border-white/[0.06]">
+              <button
+                onClick={() => onShowcaseModeChange('featured')}
+                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
+                  showcaseMode === 'featured' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                精选单图 630
+              </button>
+              <button
+                onClick={() => onShowcaseModeChange('artwork_dual')}
+                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
+                  showcaseMode === 'artwork_dual' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                双联 506+100
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-black/40 border border-white/[0.06]">
+              <button
+                onClick={() => onBlendModeChange('baked')}
+                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
+                  blendMode === 'baked' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                背景烘焙融图
+              </button>
+              <button
+                onClick={() => onBlendModeChange('transparent')}
+                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
+                  blendMode === 'transparent' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                透明前景通道
+              </button>
+            </div>
+
+            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-indigo-400/50 cursor-pointer transition">
+              <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-300 flex items-center justify-center shrink-0">
+                <Upload className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-slate-100 truncate">
+                  {fgFile ? fgFile.name : '上传角色立绘替换当前展柜'}
+                </div>
+                <div className="text-[10px] text-slate-500">上传即刻实时覆盖到画布</div>
+              </div>
+              <input type="file" accept="image/*" onChange={onFgChange} className="hidden" />
+            </label>
+
+            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.06] cursor-pointer transition">
+              <div className="w-8 h-8 rounded-lg bg-white/[0.05] text-slate-400 flex items-center justify-center shrink-0">
+                <Upload className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs text-slate-300 truncate">
+                  {bgFile ? bgFile.name : '覆盖自定义背景图（可选）'}
+                </div>
+                <div className="text-[10px] text-slate-500">默认沿用目标 Steam 原背景</div>
+              </div>
+              <input type="file" accept="image/*" onChange={onBgChange} className="hidden" />
+            </label>
+
+            <div className="space-y-3 pt-2 border-t border-white/[0.06]">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-emerald-400" />
+                AI 抠图与融色
+              </div>
+
+              <label className="flex items-center justify-between text-xs cursor-pointer">
+                <span className="text-slate-300 flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5 text-indigo-400" />
+                  自动抠除背景底色
+                </span>
+                <input
+                  type="checkbox"
+                  checked={enableCutout}
+                  onChange={(e) => onEnableCutoutChange(e.target.checked)}
+                  className="accent-indigo-500"
+                />
+              </label>
+
+              {[
+                { label: '展柜高度', val: `${height} px`, min: 420, max: 1400, step: 10, value: height, set: onHeightChange },
+                { label: '立绘缩放', val: `${Math.round(fgScale * 100)}%`, min: 0.4, max: 1.8, step: 0.05, value: fgScale, set: onFgScaleChange },
+                { label: '水平偏移 X', val: `${fgOffsetX} px`, min: -250, max: 250, step: 1, value: fgOffsetX, set: onFgOffsetXChange },
+                { label: '垂直偏移 Y', val: `${fgOffsetY} px`, min: -250, max: 250, step: 1, value: fgOffsetY, set: onFgOffsetYChange },
+                { label: 'Light Wrap 环境光', val: `${Math.round(lightWrap * 100)}%`, min: 0, max: 0.6, step: 0.02, value: lightWrap, set: onLightWrapChange },
+                { label: '暗部色调贴合', val: `${Math.round(colorMatch * 100)}%`, min: 0, max: 0.45, step: 0.02, value: colorMatch, set: onColorMatchChange },
+              ].map((item) => (
+                <div key={item.label} className="space-y-1">
+                  <div className="flex justify-between text-[11px] text-slate-400">
+                    <span>{item.label}</span>
+                    <span className="font-mono text-slate-200">{item.val}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={item.min}
+                    max={item.max}
+                    step={item.step}
+                    value={item.value}
+                    onChange={(e) => item.set(Number(e.target.value))}
+                    className="w-full studio-slider"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={onJumpToExport}
+              className="w-full py-2.5 rounded-xl bg-white text-[#090a0f] hover:bg-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              前往导出 ≤5MiB 素材包 & 一键同步
+            </button>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+};

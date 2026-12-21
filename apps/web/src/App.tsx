@@ -1,17 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Sparkles,
-  Upload,
   Search,
-  Layers,
-  Wand2,
-  Sliders,
-  FileCode2,
-  Rocket,
   Store,
+  Rocket,
   User,
   LogOut,
   Link2,
+  Palette,
   CheckCircle2,
 } from 'lucide-react';
 import type { ProfileSnapshot, ShowcaseMode } from '@steam-diy/steam-specs';
@@ -28,10 +24,12 @@ import {
   type PresetBackground,
 } from './lib/api';
 import { LiveSteamFrame } from './components/LiveSteamFrame';
-import { BioStudio } from './components/BioStudio';
+import { ElementInspector, type DetectedSteamPart } from './components/ElementInspector';
+import { WorkshopPage } from './components/WorkshopPage';
 import { SyncExportPanel } from './components/SyncExportPanel';
-import { ThemeWorkshop } from './components/ThemeWorkshop';
 import { AuthModal } from './components/AuthModal';
+
+type NavPage = 'studio' | 'workshop' | 'sync';
 
 const DEFAULT_PROFILE: ProfileSnapshot = {
   steam_id: '76561198870858542',
@@ -60,6 +58,8 @@ const FALLBACK_PRESET: PresetBackground = {
 };
 
 export default function App() {
+  const [navPage, setNavPage] = useState<NavPage>('studio');
+
   const [presets, setPresets] = useState<PresetBackground[]>([FALLBACK_PRESET]);
   const [bioTemplates, setBioTemplates] = useState<BioTemplate[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('nebula-violet');
@@ -70,7 +70,11 @@ export default function App() {
   const [importLoading, setImportLoading] = useState(false);
   const [importError, setImportError] = useState<string>('');
 
-  // 展柜与 AI 融图参数
+  // 元素识别与选中状态
+  const [detectedParts, setDetectedParts] = useState<DetectedSteamPart[]>([]);
+  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+
+  // DIY 展柜参数
   const [showcaseMode, setShowcaseMode] = useState<ShowcaseMode>('featured');
   const [blendMode, setBlendMode] = useState<'baked' | 'transparent'>('baked');
   const [height, setHeight] = useState<number>(820);
@@ -85,8 +89,7 @@ export default function App() {
   const [lightWrap, setLightWrap] = useState<number>(0.28);
   const [colorMatch, setColorMatch] = useState<number>(0.18);
 
-  // 创意工坊、简介与导出
-  const [rightTab, setRightTab] = useState<'workshop' | 'export' | 'bio'>('workshop');
+  // 主题、简介与导出
   const [activeThemeId, setActiveThemeId] = useState<string | null>(null);
   const [overrideBgGradient, setOverrideBgGradient] = useState<string | null>(null);
   const [overrideSummary, setOverrideSummary] = useState<boolean>(false);
@@ -137,6 +140,15 @@ export default function App() {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  const handlePartsDetected = useCallback((parts: DetectedSteamPart[]) => {
+    setDetectedParts(parts);
+    setSelectedPartId((prev) => prev || parts[0]?.id || null);
+  }, []);
+
+  const handleElementSelected = useCallback((part: DetectedSteamPart) => {
+    setSelectedPartId(part.id);
+  }, []);
+
   const basePreset = presets.find((p) => p.id === selectedPresetId) || presets[0] || FALLBACK_PRESET;
   const currentPreset: PresetBackground = overrideBgGradient
     ? { ...basePreset, css_gradient: overrideBgGradient }
@@ -152,12 +164,14 @@ export default function App() {
       const snap = await importSteamProfile(q);
       setProfile(snap);
       setMirrorUrl(q);
-      // 导入新主页时默认先完整展示原主页，不强制覆盖其背景和简介
+      setDetectedParts([]);
+      setSelectedPartId(null);
       setOverrideBgGradient(null);
       setOverrideSummary(false);
       setCustomBgUrl(null);
       setBgFile(null);
       setExportResult(null);
+      setNavPage('studio');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : '导入失败');
     } finally {
@@ -165,7 +179,7 @@ export default function App() {
     }
   };
 
-  const handleApplyTheme = (theme: CommunityTheme) => {
+  const applyThemeConfig = (theme: CommunityTheme) => {
     setActiveThemeId(theme.id);
     setSelectedPresetId(theme.style.preset_id || 'nebula-violet');
     setOverrideBgGradient(theme.style.css_gradient || null);
@@ -189,6 +203,7 @@ export default function App() {
       setOverrideSummary(true);
     }
     setExportResult(null);
+    setNavPage('studio');
   };
 
   const buildCurrentThemeDraft = (): Partial<CommunityTheme> => ({
@@ -269,62 +284,101 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#090a0f] text-slate-100">
-      {/* 顶部极简 Studio 工具栏：左品牌 · 中间实时 Steam URL 导入 · 右账号 */}
-      <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#0e1017]/95 backdrop-blur-md px-4 flex items-center justify-between gap-4 z-40">
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-cyan-400 p-[1px] shadow-[0_0_20px_rgba(99,102,241,0.3)]">
-            <div className="w-full h-full rounded-[11px] bg-[#0e1017] flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-indigo-300" />
+    <div className="h-screen w-screen overflow-hidden flex bg-[#090a0f] text-slate-100">
+      {/* 1. 最左侧主应用导航分栏 (App Sidebar) */}
+      <aside className="w-[216px] shrink-0 border-r border-white/[0.07] bg-[#0c0e14] flex flex-col justify-between">
+        <div>
+          {/* 品牌标识 */}
+          <div className="h-14 px-4 flex items-center gap-2.5 border-b border-white/[0.07]">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-cyan-400 p-[1px]">
+              <div className="w-full h-full rounded-[11px] bg-[#0c0e14] flex items-center justify-center">
+                <Sparkles className="w-4 h-4 text-indigo-300" />
+              </div>
+            </div>
+            <div>
+              <div className="text-sm font-semibold tracking-tight text-white">Steam Studio</div>
+              <div className="text-[10px] text-slate-500">AI 个人资料主题平台</div>
             </div>
           </div>
-          <div>
-            <div className="text-[13px] font-semibold tracking-tight text-white flex items-center gap-1.5">
-              Steam Studio
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-white/[0.07] text-slate-300">
-                DIY
+
+          {/* 主分栏导航 */}
+          <nav className="p-3 space-y-1">
+            <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              工作区
+            </div>
+            <button
+              onClick={() => setNavPage('studio')}
+              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
+                navPage === 'studio'
+                  ? 'bg-white/[0.1] text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+              }`}
+            >
+              <Palette className={`w-4 h-4 ${navPage === 'studio' ? 'text-indigo-400' : ''}`} />
+              <span>DIY 工作台</span>
+            </button>
+
+            <button
+              onClick={() => setNavPage('sync')}
+              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
+                navPage === 'sync'
+                  ? 'bg-white/[0.1] text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+              }`}
+            >
+              <Rocket className={`w-4 h-4 ${navPage === 'sync' ? 'text-emerald-400' : ''}`} />
+              <span>导出与同步</span>
+            </button>
+
+            <div className="px-2.5 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              社区与资源
+            </div>
+            <button
+              onClick={() => setNavPage('workshop')}
+              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+                navPage === 'workshop'
+                  ? 'bg-indigo-500/20 text-white border border-indigo-400/35'
+                  : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Store className={`w-4 h-4 ${navPage === 'workshop' ? 'text-indigo-300' : 'text-indigo-400/80'}`} />
+                <span>创意工坊 / 社区</span>
               </span>
-            </div>
-            <div className="text-[10px] text-slate-500">1:1 真实镜像 · AI 融图 · 创意工坊</div>
-          </div>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">逛社区</span>
+            </button>
+          </nav>
         </div>
 
-        {/* 中央：粘贴任意 Steam 主页链接直接框入中间画布 */}
-        <form onSubmit={handleImportSteam} className="flex-1 max-w-xl flex items-center gap-1.5">
-          <div className="relative flex-1">
-            <Link2 className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={steamQuery}
-              onChange={(e) => setSteamQuery(e.target.value)}
-              placeholder="粘贴任意 Steam 主页链接或 SteamID64，直接 1:1 框入画布实时预览..."
-              className="w-full h-9 pl-8 pr-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.07] border border-white/[0.08] focus:border-indigo-400/60 text-xs text-slate-100 placeholder:text-slate-500 outline-none transition"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={importLoading}
-            className="h-9 px-4 rounded-xl bg-white text-[#090a0f] hover:bg-slate-200 disabled:opacity-50 text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5" />
-            {importLoading ? '载入中...' : '加载主页'}
-          </button>
-        </form>
+        {/* 底部：当前导入账号状态 + 登录卡片 */}
+        <div className="p-3 border-t border-white/[0.07] space-y-2.5">
+          {mirrorUrl && (
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5 flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-white/10 overflow-hidden shrink-0">
+                {profile.avatar_url && <img src={profile.avatar_url} alt="av" className="w-full h-full object-cover" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-medium text-white truncate flex items-center gap-1">
+                  {profile.persona_name}
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                </div>
+                <div className="text-[10px] text-slate-500">Lv.{profile.level} · 已连接镜像</div>
+              </div>
+            </div>
+          )}
 
-        {/* 右侧：登录 / 注册 */}
-        <div className="flex items-center gap-2 shrink-0">
           {currentUser ? (
-            <div className="flex items-center gap-1.5">
-              <span className="h-8 px-3 rounded-xl bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-indigo-400" />
-                {currentUser.username}
-              </span>
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07]">
+              <div className="flex items-center gap-2 min-w-0">
+                <User className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="text-xs text-slate-200 truncate">{currentUser.username}</span>
+              </div>
               <button
                 onClick={() => {
                   setStoredToken(null);
                   setCurrentUser(null);
                 }}
-                className="h-8 w-8 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] flex items-center justify-center text-slate-400 hover:text-white transition"
+                className="text-slate-500 hover:text-white cursor-pointer"
                 title="退出登录"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -333,271 +387,178 @@ export default function App() {
           ) : (
             <button
               onClick={() => setAuthModalOpen(true)}
-              className="h-8 px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-slate-100 flex items-center gap-1.5 transition cursor-pointer"
+              className="w-full py-2 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-slate-100 flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <User className="w-3.5 h-3.5 text-indigo-300" />
-              登录 / 注册
+              登录 / 注册社区账号
             </button>
           )}
         </div>
-      </header>
+      </aside>
 
-      {importError && (
-        <div className="bg-rose-500/15 border-b border-rose-500/25 px-4 py-1.5 text-xs text-rose-200 text-center">
-          {importError}
-        </div>
-      )}
+      {/* 2. 右侧主内容区（按主导航切换独立视图） */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* 顶栏：仅在 DIY 工作台显示 Steam 链接导入条 */}
+        {navPage === 'studio' && (
+          <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#0e1017]/95 px-5 flex items-center justify-between gap-4">
+            <div className="text-xs font-semibold text-slate-200 shrink-0">DIY 实时预览工作台</div>
 
-      {/* 三栏主工作台 */}
-      <div className="flex-1 min-h-0 flex">
-        {/* 左栏：精致属性检查器 Inspector */}
-        <aside className="w-[292px] shrink-0 border-r border-white/[0.07] bg-[#0e1017] overflow-y-auto p-4 space-y-5">
-          {/* 当前已加载主页摘要 */}
-          <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-white/[0.06] overflow-hidden shrink-0 border border-white/10 flex items-center justify-center text-xs text-slate-500">
-              {profile.avatar_url ? (
-                <img src={profile.avatar_url} alt="avatar" className="w-full h-full object-cover" />
-              ) : (
-                'ST'
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white truncate flex items-center gap-1">
-                {profile.persona_name}
-                {mirrorUrl && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+            <form onSubmit={handleImportSteam} className="flex-1 max-w-xl flex items-center gap-2">
+              <div className="relative flex-1">
+                <Link2 className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={steamQuery}
+                  onChange={(e) => setSteamQuery(e.target.value)}
+                  placeholder="粘贴自己或别人的 Steam 主页链接 / SteamID64，导入实时预览并识别每个组件来源..."
+                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.07] border border-white/[0.08] focus:border-indigo-400/60 text-xs text-slate-100 placeholder:text-slate-500 outline-none transition"
+                />
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
-                Lv.{profile.level} · {mirrorUrl ? '真实镜像已连接' : '本地演示模式'}
-              </div>
+              <button
+                type="submit"
+                disabled={importLoading}
+                className="h-9 px-4 rounded-xl bg-white text-[#090a0f] hover:bg-slate-200 disabled:opacity-50 text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                {importLoading ? '载入中...' : '加载主页'}
+              </button>
+            </form>
+
+            <div className="text-[11px] text-slate-500 hidden xl:block">
+              点击画面任意模块自动区分 <span className="text-amber-300">商店购买</span> / <span className="text-emerald-300">自定义 DIY</span>
             </div>
+          </header>
+        )}
+
+        {importError && (
+          <div className="bg-rose-500/15 border-b border-rose-500/25 px-4 py-1.5 text-xs text-rose-200 text-center">
+            {importError}
           </div>
+        )}
 
-          {/* 展柜与画布模式 */}
-          <section className="space-y-2.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-indigo-400" />
-              展柜布局与素材
+        {/* 主视图内容 */}
+        <div className="flex-1 min-h-0">
+          {navPage === 'studio' && (
+            <div className="h-full flex">
+              {/* 中间宽阔的 1:1 实时预览画布 */}
+              <main className="flex-1 min-w-0 min-h-0">
+                <LiveSteamFrame
+                  mirrorUrl={mirrorUrl}
+                  profile={profile}
+                  presetBg={currentPreset}
+                  customBgUrl={customBgUrl}
+                  overrideBgGradient={overrideBgGradient}
+                  overrideSummary={overrideSummary}
+                  showcaseMode={showcaseMode}
+                  blendMode={blendMode}
+                  height={height}
+                  fgPreviewUrl={fgPreviewUrl}
+                  fgScale={fgScale}
+                  fgOffsetX={fgOffsetX}
+                  fgOffsetY={fgOffsetY}
+                  composedPreviews={exportResult?.previews || []}
+                  summaryBbcode={summaryBbcode}
+                  previewZoom={previewZoom}
+                  selectedPartId={selectedPartId}
+                  onPartsDetected={handlePartsDetected}
+                  onElementSelected={handleElementSelected}
+                  onZoomChange={setPreviewZoom}
+                  onResetOverrides={() => {
+                    setFgFile(null);
+                    setFgPreviewUrl(null);
+                    setBgFile(null);
+                    setCustomBgUrl(null);
+                    setOverrideBgGradient(null);
+                    setOverrideSummary(false);
+                    setExportResult(null);
+                    setActiveThemeId(null);
+                  }}
+                />
+              </main>
+
+              {/* 右侧：智能元素检查器 & 针对性编辑面板 */}
+              <aside className="w-[348px] shrink-0 border-l border-white/[0.07] bg-[#0e1017]">
+                <ElementInspector
+                  parts={detectedParts}
+                  selectedPartId={selectedPartId}
+                  onSelectPart={(id) => setSelectedPartId(id)}
+                  showcaseMode={showcaseMode}
+                  onShowcaseModeChange={(m) => {
+                    setShowcaseMode(m);
+                    setExportResult(null);
+                  }}
+                  blendMode={blendMode}
+                  onBlendModeChange={(m) => {
+                    setBlendMode(m);
+                    setExportResult(null);
+                  }}
+                  height={height}
+                  onHeightChange={setHeight}
+                  fgFile={fgFile}
+                  onFgChange={handleFgChange}
+                  bgFile={bgFile}
+                  onBgChange={handleBgChange}
+                  fgScale={fgScale}
+                  onFgScaleChange={setFgScale}
+                  fgOffsetX={fgOffsetX}
+                  onFgOffsetXChange={setFgOffsetX}
+                  fgOffsetY={fgOffsetY}
+                  onFgOffsetYChange={setFgOffsetY}
+                  enableCutout={enableCutout}
+                  onEnableCutoutChange={setEnableCutout}
+                  lightWrap={lightWrap}
+                  onLightWrapChange={setLightWrap}
+                  colorMatch={colorMatch}
+                  onColorMatchChange={setColorMatch}
+                  bioTemplates={bioTemplates}
+                  summaryBbcode={summaryBbcode}
+                  onSummaryChange={(v) => {
+                    setSummaryBbcode(v);
+                    setOverrideSummary(true);
+                  }}
+                  onJumpToExport={() => setNavPage('sync')}
+                />
+              </aside>
             </div>
+          )}
 
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-black/40 border border-white/[0.06]">
-              <button
-                onClick={() => {
-                  setShowcaseMode('featured');
-                  setExportResult(null);
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
-                  showcaseMode === 'featured' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                精选单图 630
-              </button>
-              <button
-                onClick={() => {
-                  setShowcaseMode('artwork_dual');
-                  setExportResult(null);
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
-                  showcaseMode === 'artwork_dual' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                双联 506+100
-              </button>
-            </div>
+          {navPage === 'workshop' && (
+            <WorkshopPage
+              activeThemeId={activeThemeId}
+              currentUser={currentUser}
+              onRequireAuth={() => setAuthModalOpen(true)}
+              onPreviewTheme={applyThemeConfig}
+              onImportThemeToStudio={applyThemeConfig}
+              buildCurrentThemeDraft={buildCurrentThemeDraft}
+            />
+          )}
 
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-black/40 border border-white/[0.06]">
-              <button
-                onClick={() => {
-                  setBlendMode('baked');
-                  setExportResult(null);
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
-                  blendMode === 'baked' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                背景烘焙融图
-              </button>
-              <button
-                onClick={() => {
-                  setBlendMode('transparent');
-                  setExportResult(null);
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-medium transition ${
-                  blendMode === 'transparent' ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                透明前景通道
-              </button>
-            </div>
-
-            <label className="group flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-indigo-400/50 cursor-pointer transition">
-              <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-300 flex items-center justify-center shrink-0">
-                <Upload className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-slate-100 truncate">
-                  {fgFile ? fgFile.name : '替换展柜立绘 / 角色图'}
+          {navPage === 'sync' && (
+            <div className="h-full overflow-y-auto studio-canvas-bg">
+              <div className="max-w-2xl mx-auto px-6 py-10 space-y-6">
+                <div>
+                  <h1 className="text-xl font-semibold text-white">导出 ≤5MiB 素材包 & 一键同步到 Steam</h1>
+                  <p className="text-xs text-slate-400 mt-1">
+                    自动按 2026-12 Steam 硬规（精选 630px / 双联 506+9+100px，≤5 MiB）压制，并通过 MV3 插件在你的已登录页面完成长图上传与简介回填。
+                  </p>
                 </div>
-                <div className="text-[10px] text-slate-500">上传后立刻实时覆盖到中间画布</div>
-              </div>
-              <input type="file" accept="image/*" onChange={handleFgChange} className="hidden" />
-            </label>
-
-            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.06] cursor-pointer transition">
-              <div className="w-8 h-8 rounded-lg bg-white/[0.05] text-slate-400 flex items-center justify-center shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs text-slate-300 truncate">
-                  {bgFile ? bgFile.name : '可选：覆盖自定义背景图'}
-                </div>
-                <div className="text-[10px] text-slate-500">默认沿用目标 Steam 主页原背景</div>
-              </div>
-              <input type="file" accept="image/*" onChange={handleBgChange} className="hidden" />
-            </label>
-          </section>
-
-          {/* AI 抠图与光影融色 */}
-          <section className="space-y-3.5 pt-4 border-t border-white/[0.07]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-              AI 抠图与融色参数
-            </div>
-
-            <label className="flex items-center justify-between text-xs cursor-pointer py-1">
-              <span className="text-slate-300 flex items-center gap-1.5">
-                <Wand2 className="w-3.5 h-3.5 text-indigo-400" />
-                自动抠除背景底色
-              </span>
-              <input
-                type="checkbox"
-                checked={enableCutout}
-                onChange={(e) => setEnableCutout(e.target.checked)}
-                className="accent-indigo-500 w-3.5 h-3.5"
-              />
-            </label>
-
-            <div className="space-y-3 text-[11px]">
-              {[
-                { label: '展柜高度', val: `${height} px`, min: 420, max: 1400, step: 10, value: height, set: setHeight },
-                { label: '立绘缩放', val: `${Math.round(fgScale * 100)}%`, min: 0.4, max: 1.8, step: 0.05, value: fgScale, set: setFgScale },
-                { label: '水平偏移 X', val: `${fgOffsetX} px`, min: -250, max: 250, step: 1, value: fgOffsetX, set: setFgOffsetX },
-                { label: '垂直偏移 Y', val: `${fgOffsetY} px`, min: -250, max: 250, step: 1, value: fgOffsetY, set: setFgOffsetY },
-                { label: 'Light Wrap 环境光', val: `${Math.round(lightWrap * 100)}%`, min: 0, max: 0.6, step: 0.02, value: lightWrap, set: setLightWrap },
-                { label: '暗部背景色调贴合', val: `${Math.round(colorMatch * 100)}%`, min: 0, max: 0.45, step: 0.02, value: colorMatch, set: setColorMatch },
-              ].map((item) => (
-                <div key={item.label} className="space-y-1.5">
-                  <div className="flex justify-between text-slate-400">
-                    <span>{item.label}</span>
-                    <span className="font-mono text-slate-200">{item.val}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={item.min}
-                    max={item.max}
-                    step={item.step}
-                    value={item.value}
-                    onChange={(e) => item.set(Number(e.target.value))}
-                    className="w-full studio-slider"
+                <div className="rounded-2xl bg-[#10121a] border border-white/[0.08] p-6">
+                  <SyncExportPanel
+                    exportFormat={exportFormat}
+                    onExportFormatChange={setExportFormat}
+                    patchHex21={patchHex21}
+                    onPatchHex21Change={setPatchHex21}
+                    addParticles={addParticles}
+                    onAddParticlesChange={setAddParticles}
+                    isExporting={isExporting}
+                    onRunExport={handleRunExport}
+                    result={exportResult}
                   />
                 </div>
-              ))}
+              </div>
             </div>
-          </section>
-        </aside>
-
-        {/* 中栏：真正 1:1 真实 Steam 主页镜像画布 */}
-        <main className="flex-1 min-w-0 min-h-0">
-          <LiveSteamFrame
-            mirrorUrl={mirrorUrl}
-            profile={profile}
-            presetBg={currentPreset}
-            customBgUrl={customBgUrl}
-            overrideBgGradient={overrideBgGradient}
-            overrideSummary={overrideSummary}
-            showcaseMode={showcaseMode}
-            blendMode={blendMode}
-            height={height}
-            fgPreviewUrl={fgPreviewUrl}
-            fgScale={fgScale}
-            fgOffsetX={fgOffsetX}
-            fgOffsetY={fgOffsetY}
-            composedPreviews={exportResult?.previews || []}
-            summaryBbcode={summaryBbcode}
-            previewZoom={previewZoom}
-            onZoomChange={setPreviewZoom}
-            onResetOverrides={() => {
-              setFgFile(null);
-              setFgPreviewUrl(null);
-              setBgFile(null);
-              setCustomBgUrl(null);
-              setOverrideBgGradient(null);
-              setOverrideSummary(false);
-              setExportResult(null);
-              setActiveThemeId(null);
-            }}
-          />
-        </main>
-
-        {/* 右栏：创意工坊 / 导出同步 / 整活简介 */}
-        <aside className="w-[336px] shrink-0 border-l border-white/[0.07] bg-[#0e1017] flex flex-col">
-          <div className="p-2.5 border-b border-white/[0.07]">
-            <div className="grid grid-cols-3 p-1 rounded-xl bg-black/40 border border-white/[0.06]">
-              {[
-                { id: 'workshop', label: '创意工坊', icon: Store },
-                { id: 'export', label: '导出同步', icon: Rocket },
-                { id: 'bio', label: '整活简介', icon: FileCode2 },
-              ].map((t) => {
-                const Icon = t.icon;
-                const active = rightTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => setRightTab(t.id as 'workshop' | 'export' | 'bio')}
-                    className={`py-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition ${
-                      active ? 'bg-white/[0.12] text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4">
-            {rightTab === 'workshop' ? (
-              <ThemeWorkshop
-                activeThemeId={activeThemeId}
-                currentUser={currentUser}
-                onRequireAuth={() => setAuthModalOpen(true)}
-                onApplyTheme={handleApplyTheme}
-                buildCurrentThemeDraft={buildCurrentThemeDraft}
-              />
-            ) : rightTab === 'export' ? (
-              <SyncExportPanel
-                exportFormat={exportFormat}
-                onExportFormatChange={setExportFormat}
-                patchHex21={patchHex21}
-                onPatchHex21Change={setPatchHex21}
-                addParticles={addParticles}
-                onAddParticlesChange={setAddParticles}
-                isExporting={isExporting}
-                onRunExport={handleRunExport}
-                result={exportResult}
-              />
-            ) : (
-              <BioStudio
-                templates={bioTemplates}
-                value={summaryBbcode}
-                onChange={(v) => {
-                  setSummaryBbcode(v);
-                  setOverrideSummary(true);
-                }}
-              />
-            )}
-          </div>
-        </aside>
+          )}
+        </div>
       </div>
 
       <AuthModal

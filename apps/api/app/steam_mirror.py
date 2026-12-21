@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-import html
 import re
-from typing import Any
 
 import httpx
 from fastapi.responses import HTMLResponse
 
 from .steam_importer import normalize_steam_url
 
-# 注入到真实 Steam 个人资料镜像页的轻量编辑桥接脚本：
-# 1. 屏蔽外链跳转，确保用户点击页面不会跳离工作台；
-# 2. 隐藏顶部全局 Steam 导航与底部 footer，只保留纯粹个人资料；
-# 3. 监听父窗口 postMessage，实时将用户正在编辑的立绘/融图/双联展柜/背景/透明主题/简介应用到真实 Steam DOM 上！
+# 注入到真实 Steam 个人资料镜像页的交互式侦测 + 实时编辑引擎：
+# 1. 自动扫描页面中的 6 大核心元素（背景、特殊透明主题、头像框、头像、展柜作品、个人简介），
+#    智能判定每一项属于「Steam 商店/市场购买」还是「玩家自定义上传/DIY」，并提取 Steam AppID 与点数商店直达链接；
+# 2. 开启元素点选模式后，鼠标悬停即高亮外框并显示来源徽章，点击即可在右侧检查器中查看详情或直接替换编辑；
+# 3. 接收父窗口 SDIY_LIVE_PATCH，毫秒级实时覆盖展柜/背景/简介。
 MIRROR_BRIDGE_SCRIPT = r"""
 <style id="sdiy-mirror-base">
   #global_header, .responsive_header, #footer, #footer_spacer, .profile_comment_area, .profile_awards_section {
@@ -51,9 +50,44 @@ MIRROR_BRIDGE_SCRIPT = r"""
     align-items: flex-start !important;
     width: 615px !important;
   }
+  /* 交互式元素点选高亮框 */
+  body.sdiy-inspect-on [data-sdiy-part] {
+    cursor: pointer !important;
+    transition: outline-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  body.sdiy-inspect-on [data-sdiy-part]:hover {
+    outline: 2px dashed #38bdf8 !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18) !important;
+  }
+  [data-sdiy-selected="true"] {
+    outline: 2px solid #818cf8 !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 5px rgba(129, 140, 248, 0.28) !important;
+  }
+  #sdiy-hover-badge {
+    position: fixed;
+    z-index: 2147483647;
+    pointer-events: none;
+    display: none;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 18, 28, 0.94);
+    color: #f8fafc;
+    border: 1px solid rgba(129, 140, 248, 0.65);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+    white-space: nowrap;
+  }
 </style>
+<div id="sdiy-hover-badge"></div>
 <script>
 (function () {
+  document.body.classList.add('sdiy-inspect-on');
+  const badgeEl = document.getElementById('sdiy-hover-badge');
+
   // 禁止 iframe 内部点击跳转到外部页面
   document.addEventListener('click', function (e) {
     const a = e.target && e.target.closest ? e.target.closest('a') : null;
@@ -68,6 +102,47 @@ MIRROR_BRIDGE_SCRIPT = r"""
   let origShowcaseEl = null;
   let origBgStyle = null;
   let origBodyClass = document.body.className;
+  let inspectEnabled = true;
+
+  function extractAppIdFromUrl(url) {
+    if (!url) return null;
+    const m = url.match(/\/(?:items|apps)\/(\d+)\//i);
+    return m ? m[1] : null;
+  }
+
+  function classifyAssetUrl(url, kind) {
+    if (!url) {
+      return { originType: 'default', originLabel: 'Steam 默认样式', appId: null, shopUrl: null };
+    }
+    const lower = url.toLowerCase();
+    const appId = extractAppIdFromUrl(url);
+    if (
+      lower.includes('/community_assets/images/items/') ||
+      lower.includes('/economy/profilebackground/items/') ||
+      lower.includes('/steamcommunity/public/images/items/')
+    ) {
+      return {
+        originType: 'steam_shop',
+        originLabel: kind === 'background' ? 'Steam 点数商店 / 市场背景' : 'Steam 点数商店购买物品',
+        appId,
+        shopUrl: appId ? 'https://store.steampowered.com/points/shop/app/' + appId : 'https://store.steampowered.com/points/shop/',
+      };
+    }
+    if (lower.includes('steamuserimages') || lower.includes('/ugc/') || lower.includes('/avatars/')) {
+      return {
+        originType: 'custom_diy',
+        originLabel: '玩家自定义上传 / DIY',
+        appId: null,
+        shopUrl: null,
+      };
+    }
+    return {
+      originType: 'steam_shop',
+      originLabel: 'Steam 平台资源',
+      appId,
+      shopUrl: appId ? 'https://store.steampowered.com/points/shop/app/' + appId : null,
+    };
+  }
 
   function findShowcaseContainer() {
     if (origShowcaseEl && document.body.contains(origShowcaseEl)) return origShowcaseEl;
@@ -87,6 +162,196 @@ MIRROR_BRIDGE_SCRIPT = r"""
     return null;
   }
 
+  // 扫描并标记真实页面中所有可识别元素
+  const detectedParts = {};
+
+  function scanAndTagParts() {
+    // 1. 头像框
+    const frameEl = document.querySelector('.profile_avatar_frame');
+    const frameImg = frameEl ? frameEl.querySelector('img') : null;
+    if (frameEl && frameImg && frameImg.src) {
+      frameEl.setAttribute('data-sdiy-part', 'avatar_frame');
+      const cls = classifyAssetUrl(frameImg.src, 'avatar_frame');
+      detectedParts.avatar_frame = {
+        id: 'avatar_frame',
+        title: '头像框 (Avatar Frame)',
+        originType: 'steam_shop',
+        originLabel: 'Steam 点数商店购买物品',
+        appId: cls.appId,
+        shopUrl: cls.shopUrl || 'https://store.steampowered.com/points/shop/c/avatar',
+        assetUrl: frameImg.src,
+        editable: false,
+        hint: '头像框属于 Steam 点数商店物品，无法通过外部直接上传替换；可点击直达对应游戏点数商店获取同款。',
+      };
+    }
+
+    // 2. 头像
+    const avatarWrap = document.querySelector('.playerAvatar.profile_header_size');
+    const avatarImgs = avatarWrap ? Array.from(avatarWrap.querySelectorAll('img')).filter((i) => !i.closest('.profile_avatar_frame')) : [];
+    const avatarImg = avatarImgs[avatarImgs.length - 1];
+    if (avatarWrap && avatarImg) {
+      avatarWrap.setAttribute('data-sdiy-part', 'avatar');
+      const cls = classifyAssetUrl(avatarImg.src, 'avatar');
+      detectedParts.avatar = {
+        id: 'avatar',
+        title: '个人头像 (Avatar)',
+        originType: cls.originType,
+        originLabel: cls.originType === 'steam_shop' ? 'Steam 点数商店动态头像' : '玩家自定义上传头像',
+        appId: cls.appId,
+        shopUrl: cls.shopUrl,
+        assetUrl: avatarImg.src,
+        editable: false,
+        hint: cls.originType === 'steam_shop'
+          ? '检测到动态/商店头像资源，可前往 Steam 点数商店获取。'
+          : '玩家自行上传的静态头像（184×184），可在 Steam 资料编辑页更换。',
+      };
+    }
+
+    // 3. 个人简介
+    const summaryEl = document.querySelector('.profile_summary');
+    if (summaryEl) {
+      summaryEl.setAttribute('data-sdiy-part', 'summary');
+      const hasEmoticon = !!summaryEl.querySelector('img.emoticon');
+      const hasSpoiler = !!summaryEl.querySelector('.bb_spoiler');
+      detectedParts.summary = {
+        id: 'summary',
+        title: '个人简介 (Summary & BBCode)',
+        originType: 'custom_diy',
+        originLabel: '玩家自定义 DIY 文本',
+        appId: null,
+        shopUrl: null,
+        assetUrl: '',
+        editable: true,
+        textPreview: (summaryEl.innerText || '').trim().slice(0, 140),
+        hint: '支持 Steam BBCode（[h1] 蓝色大字、[spoiler] 黑幕）与已拥有表情。' + (hasEmoticon ? ' 检测到使用 Steam 表情。' : '') + (hasSpoiler ? ' 检测到剧透黑幕。' : ''),
+      };
+    }
+
+    // 4. 展柜作品
+    const scEl = findShowcaseContainer();
+    if (scEl) {
+      scEl.setAttribute('data-sdiy-part', 'showcase');
+      const scImg = scEl.querySelector('img');
+      const src = scImg ? scImg.src : '';
+      const cls = classifyAssetUrl(src, 'showcase');
+      const isWorkshop = !!scEl.closest('.myworkshop_showcase');
+      detectedParts.showcase = {
+        id: 'showcase',
+        title: isWorkshop ? '创意工坊展柜 (Workshop)' : '艺术作品展柜 (Artwork Showcase)',
+        originType: 'custom_diy',
+        originLabel: '玩家自定义上传展柜图',
+        appId: cls.appId,
+        shopUrl: null,
+        assetUrl: src,
+        editable: true,
+        dimensions: scImg ? `${scImg.naturalWidth || Math.round(scImg.clientWidth)}×${scImg.naturalHeight || Math.round(scImg.clientHeight)}` : '630px',
+        hint: '展柜长图由玩家自行制作上传（630px 精选或 506+9+100px 双联）。你可以直接在右侧上传新立绘、AI 抠图融色并实时预览替换效果！',
+      };
+    }
+
+    // 5. 徽章
+    const badgeBox = document.querySelector('.profile_header_badge');
+    if (badgeBox) {
+      badgeBox.setAttribute('data-sdiy-part', 'badge');
+      const bImg = badgeBox.querySelector('img');
+      const bName = badgeBox.querySelector('.favorite_badge_description .name');
+      detectedParts.badge = {
+        id: 'badge',
+        title: '展示徽章 (Featured Badge)',
+        originType: 'steam_shop',
+        originLabel: 'Steam 集换式卡牌 / 活动徽章',
+        appId: bImg ? extractAppIdFromUrl(bImg.src) : null,
+        shopUrl: 'https://steamcommunity.com/my/badges/',
+        assetUrl: bImg ? bImg.src : '',
+        textPreview: bName ? bName.textContent.trim() : '',
+        editable: false,
+        hint: '徽章通过合成游戏集换式卡牌或 Steam 季节活动获得，同时提升账号等级解锁更多展柜槽位。',
+      };
+    }
+
+    // 6. 背景与特殊透明主题（挂在主容器外围）
+    const pageEl = document.querySelector('.no_header.profile_page') || document.body;
+    pageEl.setAttribute('data-sdiy-part', 'background');
+    const vidSource = document.querySelector('.profile_animated_background video source, .profile_animated_background video');
+    const styleBg = window.getComputedStyle(pageEl).backgroundImage || '';
+    const bgMatch = styleBg.match(/url\(["']?([^"')]+)["']?\)/);
+    const bgAssetUrl = (vidSource && (vidSource.src || vidSource.getAttribute('src'))) || (bgMatch ? bgMatch[1] : '');
+    const bgCls = classifyAssetUrl(bgAssetUrl, 'background');
+    const isTransparent =
+      document.body.className.includes('GameProfile') ||
+      window.getComputedStyle(document.body).getPropertyValue('--gradient-background').includes('rgba(255, 255, 255, 0)');
+    const themeAppMatch = document.body.className.match(/GameProfile_(\d+)_/);
+    const themeAppId = themeAppMatch ? themeAppMatch[1] : (isTransparent ? '534380' : null);
+
+    detectedParts.background = {
+      id: 'background',
+      title: vidSource ? '动态个人资料背景 (Animated BG)' : '静态 / 平铺资料背景 (Background)',
+      originType: bgAssetUrl ? 'steam_shop' : 'default',
+      originLabel: bgAssetUrl ? 'Steam 点数商店 / 社区市场背景' : '默认深色背景',
+      appId: bgCls.appId,
+      shopUrl: bgCls.shopUrl || 'https://store.steampowered.com/points/shop/c/backgrounds',
+      assetUrl: bgAssetUrl,
+      editable: true,
+      hint: 'Steam 背景需在点数商店或社区市场获取；你可以在右侧上传自定义背景图进行本地模拟预览，或点上方链接去商店买同款。',
+    };
+
+    detectedParts.theme = {
+      id: 'theme',
+      title: isTransparent ? '特殊透明个人资料主题 (Special Profile)' : '个人资料配色主题 (Profile Theme)',
+      originType: isTransparent ? 'steam_shop' : 'default',
+      originLabel: isTransparent ? 'Steam 点数商店特殊资料包' : 'Steam 内置配色主题',
+      appId: themeAppId,
+      shopUrl: themeAppId
+        ? 'https://store.steampowered.com/points/shop/app/' + themeAppId
+        : 'https://store.steampowered.com/points/shop/c/profilebundles',
+      assetUrl: '',
+      editable: false,
+      hint: isTransparent
+        ? '检测到透明/特殊个人资料样式（如 Dying Light 2 10,000 点数包），装备后可再换回自己的背景与头像，保留透明骨架。'
+        : '当前为常规不透明主题卡片；如需半透明玻璃质感，可在点数商店兑换 Dying Light 2 等 Special Profile。',
+    };
+
+    window.parent.postMessage({ type: 'SDIY_PARTS_DETECTED', parts: Object.values(detectedParts) }, '*');
+  }
+
+  function highlightSelected(partId) {
+    document.querySelectorAll('[data-sdiy-selected="true"]').forEach((el) => el.removeAttribute('data-sdiy-selected'));
+    if (!partId) return;
+    const target = document.querySelector('[data-sdiy-part="' + partId + '"]');
+    if (target) target.setAttribute('data-sdiy-selected', 'true');
+  }
+
+  document.addEventListener('mousemove', function (e) {
+    if (!inspectEnabled) {
+      badgeEl.style.display = 'none';
+      return;
+    }
+    const target = e.target && e.target.closest ? e.target.closest('[data-sdiy-part]') : null;
+    if (!target) {
+      badgeEl.style.display = 'none';
+      return;
+    }
+    const pid = target.getAttribute('data-sdiy-part');
+    const info = detectedParts[pid];
+    if (!info) return;
+    const tag = info.originType === 'steam_shop' ? '🛒 Steam商店' : info.originType === 'custom_diy' ? '🎨 自定义DIY' : '⚙ 默认';
+    badgeEl.textContent = tag + ' · ' + info.title;
+    badgeEl.style.left = Math.min(window.innerWidth - 260, e.clientX + 14) + 'px';
+    badgeEl.style.top = Math.max(12, e.clientY - 30) + 'px';
+    badgeEl.style.display = 'block';
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!inspectEnabled) return;
+    const target = e.target && e.target.closest ? e.target.closest('[data-sdiy-part]') : null;
+    if (!target) return;
+    const pid = target.getAttribute('data-sdiy-part');
+    const info = detectedParts[pid];
+    if (!info) return;
+    highlightSelected(pid);
+    window.parent.postMessage({ type: 'SDIY_ELEMENT_SELECTED', part: info }, '*');
+  }, true);
+
   function renderBbcodeToSteamHtml(raw) {
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return esc(raw)
@@ -101,27 +366,33 @@ MIRROR_BRIDGE_SCRIPT = r"""
 
   window.addEventListener('message', function (event) {
     const msg = event.data;
-    if (!msg || msg.type !== 'SDIY_LIVE_PATCH') return;
+    if (!msg) return;
+
+    if (msg.type === 'SDIY_SELECT_PART') {
+      highlightSelected(msg.partId);
+      return;
+    }
+
+    if (msg.type === 'SDIY_TOGGLE_INSPECT') {
+      inspectEnabled = Boolean(msg.enabled);
+      document.body.classList.toggle('sdiy-inspect-on', inspectEnabled);
+      if (!inspectEnabled) badgeEl.style.display = 'none';
+      return;
+    }
+
+    if (msg.type !== 'SDIY_LIVE_PATCH') return;
     const p = msg.payload || {};
 
-    // 0. 对比原主页模式：还原所有 DOM
     if (p.showOriginal) {
-      if (origShowcaseEl && origShowcaseHTML !== null) {
-        origShowcaseEl.innerHTML = origShowcaseHTML;
-      }
+      if (origShowcaseEl && origShowcaseHTML !== null) origShowcaseEl.innerHTML = origShowcaseHTML;
       const sumEl = document.querySelector('.profile_summary');
-      if (sumEl && origSummaryHTML !== null) {
-        sumEl.innerHTML = origSummaryHTML;
-      }
+      if (sumEl && origSummaryHTML !== null) sumEl.innerHTML = origSummaryHTML;
       const pageEl = document.querySelector('.no_header.profile_page') || document.body;
-      if (origBgStyle !== null) {
-        pageEl.setAttribute('style', origBgStyle);
-      }
+      if (origBgStyle !== null) pageEl.setAttribute('style', origBgStyle);
       document.body.className = origBodyClass;
       return;
     }
 
-    // 1. 实时同步背景覆盖（仅当用户显式上传自定义背景或切换了创意工坊主题时）
     const pageEl = document.querySelector('.no_header.profile_page') || document.body;
     if (origBgStyle === null) origBgStyle = pageEl.getAttribute('style') || '';
     if (p.overrideBgImage) {
@@ -137,7 +408,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       pageEl.setAttribute('style', origBgStyle);
     }
 
-    // 2. 实时同步简介（仅当用户在编辑器里修改过简介时）
     if (p.overrideSummary && p.summaryBbcode) {
       const sumEl = document.querySelector('.profile_summary');
       if (sumEl) {
@@ -149,7 +419,6 @@ MIRROR_BRIDGE_SCRIPT = r"""
       if (sumEl) sumEl.innerHTML = origSummaryHTML;
     }
 
-    // 3. 实时同步展柜（当用户上传了立绘或生成了融图结果时，无缝替换真实展柜内容）
     const hasCustomArt = Boolean((p.composedPreviews && p.composedPreviews.length > 0) || p.fgPreviewUrl);
     const scEl = findShowcaseContainer();
     if (scEl) {
@@ -196,7 +465,11 @@ MIRROR_BRIDGE_SCRIPT = r"""
     }
   });
 
-  // 通知父窗口镜像页已加载完毕
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scanAndTagParts);
+  } else {
+    scanAndTagParts();
+  }
   window.parent.postMessage({ type: 'SDIY_MIRROR_READY' }, '*');
 })();
 </script>
@@ -204,7 +477,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
 
 
 async def fetch_steam_profile_mirror_html(raw_query: str) -> HTMLResponse:
-    """抓取真实 Steam 个人资料页完整 HTML，补全静态资源域名并注入实时编辑桥接脚本。"""
+    """抓取真实 Steam 个人资料页完整 HTML，补全静态资源域名并注入元素侦测与实时编辑桥接脚本。"""
     base_url = normalize_steam_url(raw_query)
     headers = {
         "User-Agent": (
@@ -223,10 +496,8 @@ async def fetch_steam_profile_mirror_html(raw_query: str) -> HTMLResponse:
             )
         page_html = resp.text
 
-    # 剥离可能触发跳出或报错的第三方统计脚本，保留 Valve 官方样式与动画背景
     page_html = re.sub(r"<script[^>]*>.*?</script>", "", page_html, flags=re.S | re.I)
 
-    # 注入 <base href="https://steamcommunity.com/"> 确保相对路径 CSS/图片全部正常加载
     if "<head>" in page_html.lower():
         page_html = re.sub(
             r"(<head[^>]*>)",

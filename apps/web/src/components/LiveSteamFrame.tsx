@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { Eye, Loader2, MousePointerClick, RotateCcw, Sparkles } from 'lucide-react';
 import type { ProfileSnapshot, ShowcaseMode } from '@steam-diy/steam-specs';
 import type { PresetBackground } from '../lib/api';
+import type { DetectedSteamPart } from './ElementInspector';
 import { SteamProfilePreview } from './SteamProfilePreview';
 
 interface LiveSteamFrameProps {
-  /** 当用户导入了真实 Steam 主页链接时，直接内嵌真实镜像页 */
   mirrorUrl: string | null;
   profile: ProfileSnapshot;
   presetBg: PresetBackground;
@@ -22,6 +22,9 @@ interface LiveSteamFrameProps {
   composedPreviews: Array<{ id: string; data_url: string; width: number; height: number }>;
   summaryBbcode: string;
   previewZoom: number;
+  selectedPartId: string | null;
+  onPartsDetected: (parts: DetectedSteamPart[]) => void;
+  onElementSelected: (part: DetectedSteamPart) => void;
   onZoomChange: (z: number) => void;
   onResetOverrides: () => void;
 }
@@ -43,6 +46,9 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
   composedPreviews,
   summaryBbcode,
   previewZoom,
+  selectedPartId,
+  onPartsDetected,
+  onElementSelected,
   onZoomChange,
   onResetOverrides,
 }) => {
@@ -50,15 +56,15 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [iframeReady, setIframeReady] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [inspectMode, setInspectMode] = useState(true);
   const [autoFit, setAutoFit] = useState(true);
-  const [fitZoom, setFitZoom] = useState(0.62);
+  const [fitZoom, setFitZoom] = useState(0.68);
 
   const mirrorSrc = mirrorUrl ? `/api/steam/mirror?url=${encodeURIComponent(mirrorUrl)}` : null;
   const frameWidth = 1140;
   const frameHeight = Math.max(1260, height + 500);
   const effectiveZoom = autoFit ? fitZoom : previewZoom;
 
-  // 自动测量中间画布宽度，保证 1:1 Steam 主页始终完整居中、不裁切
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -81,13 +87,29 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type === 'SDIY_MIRROR_READY') {
         setIframeReady(true);
+      } else if (e.data?.type === 'SDIY_PARTS_DETECTED' && Array.isArray(e.data.parts)) {
+        onPartsDetected(e.data.parts as DetectedSteamPart[]);
+      } else if (e.data?.type === 'SDIY_ELEMENT_SELECTED' && e.data.part) {
+        onElementSelected(e.data.part as DetectedSteamPart);
       }
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, []);
+  }, [onPartsDetected, onElementSelected]);
 
-  // 每次任意编辑参数变化，毫秒级同步到内嵌真实 Steam DOM
+  // 同步外部选中的元素高亮到 iframe
+  useEffect(() => {
+    if (!mirrorSrc || !iframeReady || !iframeRef.current?.contentWindow) return;
+    iframeRef.current.contentWindow.postMessage({ type: 'SDIY_SELECT_PART', partId: selectedPartId }, '*');
+  }, [mirrorSrc, iframeReady, selectedPartId]);
+
+  // 同步元素点选开关
+  useEffect(() => {
+    if (!mirrorSrc || !iframeReady || !iframeRef.current?.contentWindow) return;
+    iframeRef.current.contentWindow.postMessage({ type: 'SDIY_TOGGLE_INSPECT', enabled: inspectMode }, '*');
+  }, [mirrorSrc, iframeReady, inspectMode]);
+
+  // 实时同步编辑补丁到真实 Steam DOM
   useEffect(() => {
     if (!mirrorSrc || !iframeReady || !iframeRef.current?.contentWindow) return;
     iframeRef.current.contentWindow.postMessage(
@@ -131,7 +153,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
 
   return (
     <div ref={containerRef} className="relative w-full h-full flex flex-col studio-canvas-bg overflow-hidden">
-      {/* 顶部悬浮 Studio 画布控制胶囊（强制单行不换行） */}
+      {/* 顶部悬浮控制胶囊 */}
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[96%] overflow-x-auto flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#12141c]/92 backdrop-blur-xl border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.55)] text-[11px] whitespace-nowrap">
         <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-200 font-medium shrink-0 whitespace-nowrap">
           <span
@@ -142,9 +164,26 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
           {mirrorSrc ? '真实 Steam 镜像' : '本地 1:1 沙盒'}
         </span>
 
+        {mirrorSrc && (
+          <>
+            <div className="h-3.5 w-px bg-white/10 mx-0.5 shrink-0" />
+            <button
+              onClick={() => setInspectMode((v) => !v)}
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition shrink-0 whitespace-nowrap cursor-pointer ${
+                inspectMode
+                  ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title="开启后点击画面中的头像框、背景、展柜或简介即可识别来源并编辑"
+            >
+              <MousePointerClick className="w-3 h-3 shrink-0" />
+              元素点选 {inspectMode ? '开' : '关'}
+            </button>
+          </>
+        )}
+
         <div className="h-3.5 w-px bg-white/10 mx-0.5 shrink-0" />
 
-        {/* 缩放档位 */}
         <div className="flex items-center gap-0.5 shrink-0">
           <button
             onClick={() => setAutoFit(true)}
@@ -184,7 +223,6 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
                   ? 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
                   : 'text-slate-300 hover:bg-white/10'
               }`}
-              title="按住查看该账号原本未修改的 Steam 主页"
             >
               <Eye className="w-3 h-3 shrink-0" />
               对比原主页
@@ -192,7 +230,6 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
             <button
               onClick={onResetOverrides}
               className="flex items-center gap-1 px-2 py-0.5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0 whitespace-nowrap cursor-pointer"
-              title="清除覆盖，恢复该账号真实展柜与背景"
             >
               <RotateCcw className="w-3 h-3 shrink-0" />
               还原
@@ -201,7 +238,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
         )}
       </div>
 
-      {/* 主视口区域：框在中间，完全不遮挡两侧面板 */}
+      {/* 主视口 */}
       {mirrorSrc ? (
         <div className="flex-1 overflow-auto pt-14 pb-8 px-5 flex justify-center items-start">
           <div
@@ -214,7 +251,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
             {!iframeReady && (
               <div className="absolute inset-0 z-20 bg-[#0b0d13]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2.5 text-slate-300">
                 <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
-                <div className="text-xs font-medium">正在加载真实 Steam 主页与主题样式...</div>
+                <div className="text-xs font-medium">正在加载真实 Steam 主页并识别元素来源...</div>
               </div>
             )}
             <iframe
@@ -252,7 +289,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
           />
           <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-[#12141c]/90 border border-white/10 text-[11px] text-slate-400 flex items-center gap-1.5 shadow-xl whitespace-nowrap">
             <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            在顶部粘贴任意 Steam 个人资料链接，即可直接把他的真实主页 1:1 框进画布里实时编辑
+            在顶部粘贴任意 Steam 链接加载真实主页，即可点击任意头像框/背景/展柜识别来源并实时编辑
           </div>
         </div>
       )}
