@@ -255,17 +255,31 @@ MIRROR_BRIDGE_SCRIPT = r"""
       badgeBox.setAttribute('data-sdiy-part', 'badge');
       const bImg = badgeBox.querySelector('img');
       const bName = badgeBox.querySelector('.favorite_badge_description .name');
+      const bXp = badgeBox.querySelector('.favorite_badge_description .xp');
+      const bLink = badgeBox.querySelector('a.favorite_badge_link, a');
+      const bHref = bLink ? bLink.getAttribute('href') || '' : '';
+      const hrefAppMatch = bHref.match(/\/gamecards\/(\d+)/i);
+      const badgeAppId = (hrefAppMatch && hrefAppMatch[1]) || (bImg ? extractAppIdFromUrl(bImg.src) : null);
+      const badgeRealName = bName ? bName.textContent.trim() : '';
+      const badgeXpText = bXp ? bXp.textContent.trim() : '';
       detectedParts.badge = {
         id: 'badge',
         title: '展示徽章 (Featured Badge)',
+        assetName: badgeRealName || 'Steam 徽章',
+        extraMeta: badgeXpText,
         originType: 'steam_shop',
-        originLabel: 'Steam 集换式卡牌 / 活动徽章',
-        appId: bImg ? extractAppIdFromUrl(bImg.src) : null,
-        shopUrl: 'https://steamcommunity.com/my/badges/',
+        originLabel: 'Steam 集换式卡牌 / 市场合成徽章',
+        appId: badgeAppId,
+        marketUrl: badgeAppId
+          ? 'https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_' + badgeAppId + '&category_753_cardborder%5B%5D=tag_cardborder_0'
+          : 'https://steamcommunity.com/market/search?appid=753&q=' + encodeURIComponent(badgeRealName || 'Trading Card'),
+        shopUrl: badgeAppId
+          ? 'https://steamcommunity.com/my/gamecards/' + badgeAppId + '/'
+          : 'https://steamcommunity.com/my/badges/',
         assetUrl: bImg ? bImg.src : '',
-        textPreview: bName ? bName.textContent.trim() : '',
+        textPreview: badgeRealName,
         editable: false,
-        hint: '徽章通过合成游戏集换式卡牌或 Steam 季节活动获得，同时提升账号等级解锁更多展柜槽位。',
+        hint: '徽章通过收集该游戏的集换式卡牌合成获得；点击下方按钮可直接跳转到 Steam 社区市场该游戏的卡牌列表购买合成。',
       };
     }
 
@@ -286,21 +300,27 @@ MIRROR_BRIDGE_SCRIPT = r"""
     detectedParts.background = {
       id: 'background',
       title: vidSource ? '动态个人资料背景 (Animated BG)' : '静态 / 平铺资料背景 (Background)',
+      assetName: vidSource ? '动态资料背景 (WebM/MP4)' : '个人资料背景',
       originType: bgAssetUrl ? 'steam_shop' : 'default',
       originLabel: bgAssetUrl ? 'Steam 点数商店 / 社区市场背景' : '默认深色背景',
       appId: bgCls.appId,
+      marketUrl: bgCls.appId
+        ? 'https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_' + bgCls.appId + '&category_753_item_class%5B%5D=tag_item_class_3'
+        : null,
       shopUrl: bgCls.shopUrl || 'https://store.steampowered.com/points/shop/c/backgrounds',
       assetUrl: bgAssetUrl,
       editable: true,
-      hint: 'Steam 背景需在点数商店或社区市场获取；你可以在右侧上传自定义背景图进行本地模拟预览，或点上方链接去商店买同款。',
+      hint: 'Steam 背景可在社区市场购买（静态）或在点数商店兑换（静态/动态）；点击下方按钮可直达对应游戏市场或点数商店。',
     };
 
     detectedParts.theme = {
       id: 'theme',
       title: isTransparent ? '特殊透明个人资料主题 (Special Profile)' : '个人资料配色主题 (Profile Theme)',
+      assetName: isTransparent ? 'Special Profile 透明主题包' : '默认个人资料主题',
       originType: isTransparent ? 'steam_shop' : 'default',
       originLabel: isTransparent ? 'Steam 点数商店特殊资料包' : 'Steam 内置配色主题',
       appId: themeAppId,
+      marketUrl: null,
       shopUrl: themeAppId
         ? 'https://store.steampowered.com/points/shop/app/' + themeAppId
         : 'https://store.steampowered.com/points/shop/c/profilebundles',

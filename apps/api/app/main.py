@@ -231,6 +231,47 @@ async def api_import_steam(req: ImportRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+_APP_NAME_CACHE: dict[str, dict[str, Any]] = {}
+
+
+@app.get("/api/steam/resolve-asset")
+async def api_steam_resolve_asset(appid: str) -> dict[str, Any]:
+    """根据 Steam AppID 查询官方真实游戏名称，便于在元素检查器中展示资产真实归属与市场直达链接。"""
+    clean_id = appid.strip()
+    if not clean_id.isdigit():
+        return {"appid": clean_id, "game_name": None}
+    if clean_id in _APP_NAME_CACHE:
+        return _APP_NAME_CACHE[clean_id]
+
+    game_name = None
+    header_image = ""
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                "https://store.steampowered.com/api/appdetails",
+                params={"appids": clean_id, "l": "schinese"},
+            )
+            if resp.status_code == 200:
+                payload = resp.json().get(clean_id, {})
+                if payload.get("success") and payload.get("data"):
+                    game_name = payload["data"].get("name")
+                    header_image = payload["data"].get("header_image", "")
+    except Exception:
+        pass
+
+    result = {
+        "appid": clean_id,
+        "game_name": game_name,
+        "header_image": header_image,
+        "store_url": f"https://store.steampowered.com/app/{clean_id}/",
+        "points_shop_url": f"https://store.steampowered.com/points/shop/app/{clean_id}",
+        "market_cards_url": f"https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_{clean_id}&category_753_cardborder%5B%5D=tag_cardborder_0",
+        "market_backgrounds_url": f"https://steamcommunity.com/market/search?appid=753&category_753_Game%5B%5D=tag_app_{clean_id}&category_753_item_class%5B%5D=tag_item_class_3",
+    }
+    _APP_NAME_CACHE[clean_id] = result
+    return result
+
+
 @app.get("/api/steam/mirror")
 async def api_steam_mirror(url: str):
     """将真实 Steam 个人资料页 1:1 框在工作台 iframe 中预览，并支持 postMessage 实时热更新展柜/背景/简介。"""

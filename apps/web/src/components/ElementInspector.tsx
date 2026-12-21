@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShoppingBag,
   Palette,
@@ -10,6 +10,7 @@ import {
   MousePointerClick,
   Sparkles,
   RotateCcw,
+  Store,
 } from 'lucide-react';
 import type { ShowcaseMode } from '@steam-diy/steam-specs';
 import type { BioTemplate } from '../lib/api';
@@ -18,15 +19,27 @@ import { BioStudio } from './BioStudio';
 export interface DetectedSteamPart {
   id: string;
   title: string;
+  assetName?: string;
+  extraMeta?: string;
   originType: 'steam_shop' | 'custom_diy' | 'default';
   originLabel: string;
   appId?: string | null;
+  marketUrl?: string | null;
   shopUrl?: string | null;
   assetUrl?: string;
   dimensions?: string;
   textPreview?: string;
   editable: boolean;
   hint: string;
+}
+
+interface ResolvedAppInfo {
+  appid: string;
+  game_name: string | null;
+  store_url?: string;
+  points_shop_url?: string;
+  market_cards_url?: string;
+  market_backgrounds_url?: string;
 }
 
 interface ElementInspectorProps {
@@ -101,6 +114,27 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
   onJumpToExport,
 }) => {
   const activePart = parts.find((p) => p.id === selectedPartId) || parts.find((p) => p.id === 'showcase') || parts[0] || null;
+  const [resolvedApps, setResolvedApps] = useState<Record<string, ResolvedAppInfo>>({});
+
+  // 自动查询所有带 AppID 的真实 Steam 游戏名称，让每个元素直接显示真实归属资产与市场链接
+  useEffect(() => {
+    const appIds = Array.from(
+      new Set(parts.map((p) => p.appId).filter((id): id is string => Boolean(id && /^\d+$/.test(id))))
+    );
+    appIds.forEach((aid) => {
+      if (resolvedApps[aid]) return;
+      fetch(`/api/steam/resolve-asset?appid=${aid}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: ResolvedAppInfo | null) => {
+          if (data) {
+            setResolvedApps((prev) => ({ ...prev, [aid]: data }));
+          }
+        })
+        .catch(() => {});
+    });
+  }, [parts]);
+
+  const activeResolved = activePart?.appId ? resolvedApps[activePart.appId] : undefined;
 
   return (
     <div className="h-full flex flex-col">
@@ -169,37 +203,57 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
         {/* 2. 当前选中元素的来源判定详情卡 */}
         {activePart && (
           <section className="rounded-xl bg-white/[0.03] border border-white/[0.09] p-3.5 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-xs font-semibold text-white">{activePart.title}</div>
-                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                  <span
-                    className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                      activePart.originType === 'steam_shop'
-                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
-                        : activePart.originType === 'custom_diy'
-                        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
-                        : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    {activePart.originType === 'steam_shop' ? (
-                      <ShoppingBag className="w-3 h-3" />
-                    ) : (
-                      <Palette className="w-3 h-3" />
-                    )}
-                    {activePart.originLabel}
-                  </span>
-                  {activePart.appId && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-slate-300 border border-white/10">
-                      AppID: {activePart.appId}
-                    </span>
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-white flex items-center justify-between gap-2">
+                <span>{activePart.title}</span>
+              </div>
+
+              {/* 真实资产名称 + 所属 Steam 游戏名 */}
+              {(activePart.assetName || activeResolved?.game_name) && (
+                <div className="rounded-lg bg-black/40 border border-white/[0.07] px-2.5 py-2 space-y-1">
+                  {activePart.assetName && (
+                    <div className="text-xs text-white font-medium flex items-center justify-between gap-2">
+                      <span className="truncate">资产名：{activePart.assetName}</span>
+                      {activePart.extraMeta && (
+                        <span className="text-[10px] text-slate-400 shrink-0">{activePart.extraMeta}</span>
+                      )}
+                    </div>
                   )}
-                  {activePart.dimensions && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-slate-300 border border-white/10">
-                      {activePart.dimensions}
-                    </span>
+                  {activeResolved?.game_name && (
+                    <div className="text-[11px] text-cyan-300 truncate">
+                      所属游戏：{activeResolved.game_name}
+                    </div>
                   )}
                 </div>
+              )}
+
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                <span
+                  className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                    activePart.originType === 'steam_shop'
+                      ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                      : activePart.originType === 'custom_diy'
+                      ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                      : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {activePart.originType === 'steam_shop' ? (
+                    <ShoppingBag className="w-3 h-3" />
+                  ) : (
+                    <Palette className="w-3 h-3" />
+                  )}
+                  {activePart.originLabel}
+                </span>
+                {activePart.appId && (
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-slate-300 border border-white/10">
+                    AppID: {activePart.appId}
+                  </span>
+                )}
+                {activePart.dimensions && (
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-slate-300 border border-white/10">
+                    {activePart.dimensions}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -211,18 +265,35 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
 
             <p className="text-[11px] text-slate-400 leading-relaxed">{activePart.hint}</p>
 
-            {activePart.shopUrl && (
-              <a
-                href={activePart.shopUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-medium text-amber-200 flex items-center justify-center gap-1.5 transition"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                前往 Steam 点数商店查看同款
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
+            {/* 精准直达 Steam 市场 / 点数商店按钮 */}
+            <div className="space-y-1.5">
+              {(activePart.marketUrl || (activePart.id === 'badge' && activeResolved?.market_cards_url)) && (
+                <a
+                  href={activePart.marketUrl || activeResolved?.market_cards_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-medium text-emerald-200 flex items-center justify-center gap-1.5 transition"
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  {activePart.id === 'badge'
+                    ? '在 Steam 社区市场购买对应卡牌合成'
+                    : '在 Steam 社区市场搜索同款背景'}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+              {activePart.shopUrl && (
+                <a
+                  href={activePart.shopUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-medium text-amber-200 flex items-center justify-center gap-1.5 transition"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  {activePart.id === 'badge' ? '查看该游戏徽章详情与合成进度' : '前往 Steam 点数商店查看同款'}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
           </section>
         )}
 
