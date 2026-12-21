@@ -7,57 +7,147 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
   }
 
   body {
-    background-color: #090a0f;
-    color: #eceef2;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background-color: #070912;
+    color: #f4f6fb;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }
 
-/* Figma / Linear 风格微点阵画布底纹 */
-.studio-canvas-bg {
-  background-color: #090a0f;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 20px 20px;
+/* Apple Liquid Glass 深空弥散光壁纸底座，让所有毛玻璃面板真正透出光感层次 */
+.apple-desktop-bg {
+  background-color: #060812;
+  background-image:
+    radial-gradient(65% 58% at 12% 14%, rgba(79, 126, 255, 0.24) 0%, transparent 62%),
+    radial-gradient(52% 56% at 88% 18%, rgba(168, 85, 247, 0.22) 0%, transparent 60%),
+    radial-gradient(58% 55% at 74% 88%, rgba(34, 211, 238, 0.16) 0%, transparent 62%),
+    radial-gradient(45% 45% at 22% 84%, rgba(236, 72, 153, 0.14) 0%, transparent 60%),
+    linear-gradient(160deg, #070a15 0%, #090d1b 50%, #060811 100%);
 }
 
-/* 精致的 Studio 滑块 */
+/* 画布透亮底纹（保留柔和环境透光） */
+.studio-canvas-bg {
+  background: transparent;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Apple 左侧边栏液态毛玻璃 */
+.apple-glass-sidebar {
+  background: linear-gradient(180deg, rgba(28, 33, 49, 0.56) 0%, rgba(18, 22, 34, 0.62) 100%);
+  backdrop-filter: blur(36px) saturate(190%);
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Apple 顶部工具栏毛玻璃 */
+.apple-glass-header {
+  background: linear-gradient(180deg, rgba(28, 33, 48, 0.54) 0%, rgba(20, 24, 36, 0.48) 100%);
+  backdrop-filter: blur(32px) saturate(185%);
+  -webkit-backdrop-filter: blur(32px) saturate(185%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Apple 右侧检查器与主容器毛玻璃 */
+.apple-glass-panel {
+  background: linear-gradient(180deg, rgba(26, 31, 46, 0.54) 0%, rgba(16, 20, 32, 0.62) 100%);
+  backdrop-filter: blur(34px) saturate(190%);
+  -webkit-backdrop-filter: blur(34px) saturate(190%);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Apple 浮窗 / 卡片液态玻璃 */
+.apple-glass-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.04) 100%);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Apple 顶部悬浮胶囊（类似 Dynamic Island / macOS 悬浮栏） */
+.apple-glass-pill {
+  background: linear-gradient(180deg, rgba(36, 42, 62, 0.68) 0%, rgba(22, 26, 40, 0.72) 100%);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Apple 模态弹窗玻璃 */
+.apple-glass-modal {
+  background: linear-gradient(180deg, rgba(32, 38, 56, 0.76) 0%, rgba(18, 22, 34, 0.84) 100%);
+  backdrop-filter: blur(42px) saturate(200%);
+  -webkit-backdrop-filter: blur(42px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+/* Apple 玻璃输入框 */
+.apple-glass-input {
+  background: rgba(255, 255, 255, 0.065);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.apple-glass-input:focus {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(129, 140, 248, 0.65);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+/* macOS 风格玻璃滑块 */
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
   outline: none;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   border-radius: 999px;
-  background: #f8fafc;
-  border: 2px solid #090a0f;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.15);
   cursor: pointer;
-  transition: transform 0.12s ease;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.18);
+  transform: scale(1.16);
+  box-shadow: 0 3px 12px rgba(99, 102, 241, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.5);
 }
 
 .steam-glass-card {
   background: linear-gradient(180deg, rgba(24, 18, 36, 0.42) 0%, rgba(14, 12, 22, 0.56) 100%);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .steam-opaque-card {
   background: linear-gradient(180deg, rgba(22, 26, 34, 0.94) 0%, rgba(15, 18, 24, 0.97) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }

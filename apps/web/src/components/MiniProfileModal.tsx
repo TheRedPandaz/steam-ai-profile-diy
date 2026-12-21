@@ -46,11 +46,11 @@ export const MiniProfileModal: React.FC<MiniProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xl flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[460px] rounded-2xl bg-[#11141d] border border-white/12 shadow-2xl overflow-hidden"
+        className="w-full max-w-[460px] rounded-3xl apple-glass-modal overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">

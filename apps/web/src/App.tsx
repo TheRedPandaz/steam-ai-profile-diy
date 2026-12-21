@@ -609,37 +609,37 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-[#090a0f] text-slate-100">
-      {/* 1. 最左侧主应用导航分栏 */}
-      <aside className="w-[208px] shrink-0 border-r border-white/[0.07] bg-[#0c0e14] flex flex-col justify-between">
+    <div className="h-screen w-screen overflow-hidden flex apple-desktop-bg text-slate-100">
+      {/* 1. 最左侧主应用导航分栏 (Apple 透明毛玻璃) */}
+      <aside className="w-[212px] shrink-0 apple-glass-sidebar flex flex-col justify-between">
         <div>
-          <div className="h-14 px-4 flex items-center gap-2.5 border-b border-white/[0.07]">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-cyan-400 p-[1px]">
-              <div className="w-full h-full rounded-[11px] bg-[#0c0e14] flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-indigo-300" />
+          <div className="h-14 px-4 flex items-center gap-2.5 border-b border-white/[0.1]">
+            <div className="w-8 h-8 rounded-2xl bg-gradient-to-tr from-indigo-400 via-violet-400 to-cyan-300 p-[1px] shadow-[0_4px_16px_rgba(99,102,241,0.35)]">
+              <div className="w-full h-full rounded-[15px] bg-[#0e1222]/85 backdrop-blur-md flex items-center justify-center">
+                <Sparkles className="w-4 h-4 text-indigo-200" />
               </div>
             </div>
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">Steam Studio</div>
-              <div className="text-[10px] text-slate-500">个人资料主题 DIY</div>
+              <div className="text-[10px] text-slate-300/70">个人资料主题 DIY</div>
             </div>
           </div>
 
-          <nav className="p-3 space-y-1">
+          <nav className="p-3 space-y-1.5">
             <button
               onClick={() => setNavPage('studio')}
-              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+              className={`w-full px-3 py-2.5 rounded-2xl text-xs font-medium flex items-center justify-between transition cursor-pointer ${
                 navPage === 'studio'
-                  ? 'bg-white/[0.1] text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+                  ? 'bg-white/[0.16] text-white border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+                  : 'text-slate-300/80 hover:text-white hover:bg-white/[0.08] border border-transparent'
               }`}
             >
               <span className="flex items-center gap-2.5">
-                <Palette className={`w-4 h-4 ${navPage === 'studio' ? 'text-indigo-400' : ''}`} />
+                <Palette className={`w-4 h-4 ${navPage === 'studio' ? 'text-cyan-300' : ''}`} />
                 <span>DIY 工作台</span>
               </span>
               {modifiedPartIds.size > 0 && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/30">
                   {modifiedPartIds.size}
                 </span>
               )}
@@ -647,34 +647,34 @@ export default function App() {
 
             <button
               onClick={() => setNavPage('sync')}
-              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
+              className={`w-full px-3 py-2.5 rounded-2xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
                 navPage === 'sync'
-                  ? 'bg-white/[0.1] text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+                  ? 'bg-white/[0.16] text-white border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+                  : 'text-slate-300/80 hover:text-white hover:bg-white/[0.08] border border-transparent'
               }`}
             >
-              <Rocket className={`w-4 h-4 ${navPage === 'sync' ? 'text-emerald-400' : ''}`} />
+              <Rocket className={`w-4 h-4 ${navPage === 'sync' ? 'text-emerald-300' : ''}`} />
               <span>导出与同步</span>
             </button>
 
             <button
               onClick={() => setNavPage('workshop')}
-              className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
+              className={`w-full px-3 py-2.5 rounded-2xl text-xs font-medium flex items-center gap-2.5 transition cursor-pointer ${
                 navPage === 'workshop'
-                  ? 'bg-indigo-500/20 text-white border border-indigo-400/35'
-                  : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
+                  ? 'bg-white/[0.16] text-white border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+                  : 'text-slate-300/80 hover:text-white hover:bg-white/[0.08] border border-transparent'
               }`}
             >
-              <Store className={`w-4 h-4 ${navPage === 'workshop' ? 'text-indigo-300' : 'text-indigo-400/80'}`} />
+              <Store className={`w-4 h-4 ${navPage === 'workshop' ? 'text-indigo-300' : 'text-indigo-300/80'}`} />
               <span>创意工坊 / 社区</span>
             </button>
           </nav>
         </div>
 
-        <div className="p-3 border-t border-white/[0.07] space-y-2.5">
+        <div className="p-3 border-t border-white/[0.1] space-y-2.5">
           {mirrorUrl && (
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5 flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-white/10 overflow-hidden shrink-0">
+            <div className="apple-glass-card rounded-2xl p-2.5 flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-white/10 overflow-hidden shrink-0 border border-white/15">
                 {(avatarOverrideUrl || profile.avatar_url) && (
                   <img src={avatarOverrideUrl || profile.avatar_url} alt="av" className="w-full h-full object-cover" />
                 )}
@@ -682,25 +682,25 @@ export default function App() {
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-medium text-white truncate flex items-center gap-1">
                   {overridePersonaName || profile.persona_name}
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-3 h-3 text-emerald-300 shrink-0" />
                 </div>
-                <div className="text-[10px] text-slate-500">Lv.{profile.level} · 实时镜像</div>
+                <div className="text-[10px] text-slate-300/70">Lv.{profile.level} · 实时镜像</div>
               </div>
             </div>
           )}
 
           {currentUser ? (
-            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07]">
+            <div className="apple-glass-card flex items-center justify-between gap-2 px-3 py-2 rounded-2xl">
               <div className="flex items-center gap-2 min-w-0">
-                <User className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="text-xs text-slate-200 truncate">{currentUser.username}</span>
+                <User className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span className="text-xs text-slate-100 truncate">{currentUser.username}</span>
               </div>
               <button
                 onClick={() => {
                   setStoredToken(null);
                   setCurrentUser(null);
                 }}
-                className="text-slate-500 hover:text-white cursor-pointer"
+                className="text-slate-400 hover:text-white cursor-pointer"
                 title="退出登录"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -709,9 +709,9 @@ export default function App() {
           ) : (
             <button
               onClick={() => setAuthModalOpen(true)}
-              className="w-full py-2 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-slate-100 flex items-center justify-center gap-1.5 transition cursor-pointer"
+              className="w-full py-2 px-3 rounded-2xl bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] text-xs font-medium text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
-              <User className="w-3.5 h-3.5 text-indigo-300" />
+              <User className="w-3.5 h-3.5 text-cyan-300" />
               登录 / 注册
             </button>
           )}
@@ -721,22 +721,22 @@ export default function App() {
       {/* 2. 右侧主内容区 */}
       <div className="flex-1 min-w-0 flex flex-col">
         {navPage === 'studio' && (
-          <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#0e1017]/95 px-4 flex items-center justify-between gap-3">
+          <header className="h-14 shrink-0 apple-glass-header px-5 flex items-center justify-between gap-3">
             <form onSubmit={handleImportSteam} className="flex-1 max-w-xl flex items-center gap-2">
               <div className="relative flex-1">
-                <Link2 className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Link2 className="w-3.5 h-3.5 text-slate-300/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={steamQuery}
                   onChange={(e) => setSteamQuery(e.target.value)}
                   placeholder="粘贴 Steam 主页链接 / SteamID64 加载实时镜像..."
-                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.07] border border-white/[0.08] focus:border-indigo-400/60 text-xs text-slate-100 placeholder:text-slate-500 outline-none transition"
+                  className="w-full h-9 pl-9 pr-3.5 rounded-full apple-glass-input text-xs text-white placeholder:text-slate-400 outline-none transition"
                 />
               </div>
               <button
                 type="submit"
                 disabled={importLoading}
-                className="h-9 px-4 rounded-xl bg-white text-[#090a0f] hover:bg-slate-200 disabled:opacity-50 text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+                className="h-9 px-4 rounded-full bg-white/95 text-[#090b14] hover:bg-white disabled:opacity-50 text-xs font-semibold flex items-center gap-1.5 shadow-[0_6px_20px_rgba(255,255,255,0.18)] transition shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 {importLoading ? '载入中...' : '加载主页'}
@@ -789,7 +789,7 @@ export default function App() {
                 />
               </main>
 
-              <aside className="w-[376px] shrink-0 border-l border-white/[0.07] bg-[#0e1017]">
+              <aside className="w-[382px] shrink-0 apple-glass-panel">
                 <ElementInspector
                   parts={detectedParts}
                   selectedPartId={selectedPartId}
@@ -905,7 +905,7 @@ export default function App() {
                     支持精选 630px、双联 506+9+100px、创意工坊 5×150px、截图 506+3×100px、指南 4×150px（≤2MiB）、184×184 联动头像与自定义信息框文本打包。
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#10121a] border border-white/[0.08] p-6">
+                <div className="apple-glass-card rounded-3xl p-6">
                   <SyncExportPanel
                     exportTargets={exportTargets}
                     selectedTargetId={activeShowcaseId}

@@ -243,7 +243,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
         <div className="fixed top-4 left-4 z-50 flex items-center gap-2">
           <button
             onClick={() => setFullscreenPreview(false)}
-            className="px-4 py-2 rounded-full bg-[#11131b]/95 hover:bg-white hover:text-[#090a0f] text-white border border-white/20 shadow-[0_8px_30px_rgba(0,0,0,0.65)] backdrop-blur-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+            className="apple-glass-pill px-4 py-2 rounded-full hover:bg-white hover:text-[#090a0f] text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             闪回 DIY 界面 (ESC)
@@ -252,14 +252,14 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
             onMouseDown={() => setShowOriginal(true)}
             onMouseUp={() => setShowOriginal(false)}
             onMouseLeave={() => setShowOriginal(false)}
-            className="px-3.5 py-2 rounded-full bg-[#11131b]/90 hover:bg-white/15 text-slate-200 border border-white/15 backdrop-blur-xl text-xs font-medium flex items-center gap-1.5 transition select-none cursor-pointer"
+            className="apple-glass-pill px-3.5 py-2 rounded-full hover:bg-white/20 text-slate-100 text-xs font-medium flex items-center gap-1.5 transition select-none cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
             按住对比原主页
           </button>
         </div>
       ) : (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[96%] overflow-x-auto flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#12141c]/92 backdrop-blur-xl border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.55)] text-[11px] whitespace-nowrap">
+        <div className="apple-glass-pill absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[96%] overflow-x-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] whitespace-nowrap">
           <button
             onClick={onOpenMiniProfile}
             className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 transition shrink-0 whitespace-nowrap cursor-pointer"
@@ -373,7 +373,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
             className={
               fullscreenPreview
                 ? 'relative w-full h-full bg-[#0b0d13]'
-                : 'relative shrink-0 rounded-2xl overflow-hidden border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.7)] bg-[#0b0d13]'
+                : 'relative shrink-0 rounded-3xl overflow-hidden border border-white/18 shadow-[0_28px_90px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.2)] bg-[#0b0d13]/85'
             }
           >
             {!iframeReady && (

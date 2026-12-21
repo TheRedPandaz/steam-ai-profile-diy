@@ -36,6 +36,7 @@ from .database import get_db, init_db
 from .image_pipeline import compose_avatar_184, compose_showcase_slices, generate_synthetic_background
 from .media_exporter import export_slices_bundle
 from .models import User
+from .points_estimator import estimate_profile_points
 from .steam_importer import PRESET_BACKGROUNDS, import_steam_profile
 from .steam_mirror import fetch_steam_profile_mirror_html
 from .sync_jobs import create_sync_job, get_sync_job, update_sync_job
@@ -70,6 +71,10 @@ class BioRenderRequest(BaseModel):
 
 class BioValidateRequest(BaseModel):
     bbcode: str
+
+
+class PointsEstimateRequest(BaseModel):
+    parts: list[dict[str, Any]]
 
 
 class RegisterRequest(BaseModel):
@@ -238,6 +243,12 @@ async def api_import_steam(req: ImportRequest) -> dict[str, Any]:
         return await import_steam_profile(req.query)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/steam/estimate-points")
+async def api_steam_estimate_points(req: PointsEstimateRequest) -> dict[str, Any]:
+    """自动核算当前 Steam 主页内所有需要花费 Steam 点数的装饰与展柜升级明细。"""
+    return await estimate_profile_points(req.parts)
 
 
 _APP_NAME_CACHE: dict[str, dict[str, Any]] = {}

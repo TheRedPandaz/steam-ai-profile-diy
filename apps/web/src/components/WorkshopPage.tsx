@@ -152,7 +152,7 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({
 
         {/* 发布 / 导入折叠表单 */}
         {showPublish && (
-          <form onSubmit={handlePublishCurrent} className="rounded-2xl bg-[#11131b] border border-white/10 p-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <form onSubmit={handlePublishCurrent} className="apple-glass-card rounded-3xl p-5 grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2 text-sm font-semibold text-white">发布当前主题配方到创意工坊</div>
             <input
               type="text"
@@ -197,7 +197,7 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({
         )}
 
         {showImportJson && (
-          <div className="rounded-2xl bg-[#11131b] border border-white/10 p-5 space-y-3">
+          <div className="apple-glass-card rounded-3xl p-5 space-y-3">
             <div className="text-sm font-semibold text-white">导入别人分享的主题 JSON</div>
             <textarea
               rows={5}
@@ -242,7 +242,7 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && loadList(selectedTag, search)}
               placeholder="搜索主题名 / 作者..."
-              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#11131b] border border-white/[0.08] text-xs text-white outline-none focus:border-indigo-400"
+              className="w-full h-9 pl-8 pr-3 rounded-full apple-glass-input text-xs text-white outline-none"
             />
           </div>
         </div>
@@ -254,10 +254,10 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({
             return (
               <div
                 key={theme.id}
-                className={`group rounded-2xl border overflow-hidden bg-[#10121a] transition flex flex-col ${
+                className={`group rounded-3xl overflow-hidden apple-glass-card transition flex flex-col ${
                   isActive
-                    ? 'border-indigo-400/70 shadow-[0_0_30px_rgba(99,102,241,0.18)]'
-                    : 'border-white/[0.08] hover:border-white/[0.18]'
+                    ? 'ring-1 ring-indigo-300/70 shadow-[0_0_34px_rgba(99,102,241,0.28)]'
+                    : 'hover:border-white/[0.24]'
                 }`}
               >
                 {/* 视觉封面预览 */}

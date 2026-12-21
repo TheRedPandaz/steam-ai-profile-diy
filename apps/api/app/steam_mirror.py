@@ -256,6 +256,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const notesEl = el.querySelector('.showcase_notes') || el.querySelector('.showcase_content_bg') || el;
       return {
         kind: 'info_box',
+        showcaseType: 'custom_info_box',
+        itemCount: 1,
         defaultMode: 'custom_info_box',
         title: (header || '自定义信息框') + ' #' + (idx + 1),
         rawHeader: header || '自定义信息框',
@@ -288,6 +290,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const d0 = inferImgDims(first);
       return {
         kind: 'image_showcase',
+        showcaseType: 'guide',
+        itemCount: imgs.length || 1,
         defaultMode: 'guide_4',
         title: (header || '指南展柜') + ' #' + (idx + 1),
         originType: 'custom_diy',
@@ -314,6 +318,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const d0 = inferImgDims(first);
       return {
         kind: 'image_showcase',
+        showcaseType: 'workshop',
+        itemCount: imgs.length || 5,
         defaultMode: 'workshop_5',
         title: (header || '创意工坊展柜') + ' #' + (idx + 1),
         originType: 'custom_diy',
@@ -351,6 +357,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const dp = inferImgDims(primaryImg);
       return {
         kind: 'image_showcase',
+        showcaseType: isDual ? 'artwork' : 'featured_art',
+        itemCount: isDual ? (1 + sideImgs.length) : 1,
         defaultMode: isDual ? 'artwork_dual' : 'featured',
         title: (header || (isDual ? '艺术作品展柜' : '精选艺术作品展柜')) + ' #' + (idx + 1),
         originType: 'custom_diy',
@@ -388,6 +396,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const dp = inferImgDims(primaryImg);
       return {
         kind: 'image_showcase',
+        showcaseType: 'screenshot',
+        itemCount: 1 + sideImgs.length,
         defaultMode: 'screenshot_4',
         title: (header || '截图展柜') + ' #' + (idx + 1),
         originType: 'custom_diy',
@@ -416,6 +426,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const appId = firstImg ? extractAppIdFromUrl(firstImg.src) : null;
       return {
         kind: 'steam_showcase',
+        showcaseType: lowerHeader.includes('稀有') || lowerHeader.includes('rarest') ? 'rarest_achievement' : 'achievement',
+        itemCount: imgs.length,
         defaultMode: null,
         title: (header || '成就展柜') + ' #' + (idx + 1),
         originType: 'steam_shop',
@@ -445,6 +457,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const appId = firstImg ? extractAppIdFromUrl(firstImg.src) : null;
       return {
         kind: 'steam_showcase',
+        showcaseType: 'badge_collector',
+        itemCount: imgs.length,
         defaultMode: null,
         title: (header || '徽章收藏家') + ' #' + (idx + 1),
         originType: 'steam_shop',
@@ -470,6 +484,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
       const gameTitle = (el.querySelector('.showcase_item_detail_title')?.textContent || '').trim();
       return {
         kind: 'steam_showcase',
+        showcaseType: 'favorite_game',
+        itemCount: 1,
         defaultMode: null,
         title: (header || '最喜爱的游戏') + ' #' + (idx + 1),
         assetName: gameTitle || undefined,
@@ -614,6 +630,8 @@ MIRROR_BRIDGE_SCRIPT = r"""
         id: partId,
         title: meta.title,
         showcaseKind: meta.kind,
+        showcaseType: meta.showcaseType || null,
+        itemCount: meta.itemCount || 0,
         defaultShowcaseMode: meta.defaultMode,
         assetName: meta.assetName,
         originType: meta.originType,

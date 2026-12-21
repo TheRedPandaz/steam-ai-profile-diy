@@ -21,12 +21,15 @@ import {
 import { STEAM_LIMITS, STEAM_THEMES, type ShowcaseMode, type SteamThemeId } from '@steam-diy/steam-specs';
 import type { BioTemplate, InfoBoxTemplate, PresetBackground } from '../lib/api';
 import { BioStudio } from './BioStudio';
+import { PointsCostSummary } from './PointsCostSummary';
 import { SelectedPartPreview, type PreviewAssetItem } from './SelectedPartPreview';
 
 export interface DetectedSteamPart {
   id: string;
   title: string;
   showcaseKind?: 'image_showcase' | 'info_box' | 'steam_showcase';
+  showcaseType?: string | null;
+  itemCount?: number;
   defaultShowcaseMode?: ShowcaseMode | 'custom_info_box' | null;
   assetName?: string;
   extraMeta?: string;
@@ -323,14 +326,14 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
 
   return (
     <div className="h-full flex flex-col">
-      {/* 精简顶栏：标题 + 模块分组筛选（无重复按钮） */}
-      <div className="px-3.5 py-2.5 border-b border-white/[0.07] flex items-center justify-between gap-2">
+      {/* 精简顶栏：标题 + 模块分组筛选 */}
+      <div className="px-4 py-3 border-b border-white/[0.1] flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <MousePointerClick className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+          <MousePointerClick className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
           <span className="text-xs font-semibold text-white truncate">模块拆解与编辑</span>
-          <span className="text-[10px] text-slate-500 font-mono">({displayParts.length})</span>
+          <span className="text-[10px] text-slate-300/70 font-mono">({displayParts.length})</span>
         </div>
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-black/45 border border-white/[0.07] text-[10px] shrink-0">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.07] border border-white/[0.12] text-[10px] shrink-0 backdrop-blur-md">
           {[
             { id: 'all', label: '全部' },
             { id: 'diy', label: '可DIY' },
@@ -340,8 +343,8 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setPartFilter(tab.id as 'all' | 'diy' | 'shop')}
-              className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
-                partFilter === tab.id ? 'bg-white/15 text-white font-medium' : 'text-slate-400 hover:text-slate-200'
+              className={`px-2.5 py-0.5 rounded-full transition cursor-pointer ${
+                partFilter === tab.id ? 'bg-white/22 text-white font-medium shadow-sm' : 'text-slate-300/80 hover:text-white'
               }`}
             >
               {tab.label}
@@ -350,9 +353,12 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
+        {/* 0. Steam 点数自动统计卡片（实时查官方点数商店价格 + 展柜升级/额外槽位） */}
+        <PointsCostSummary parts={parts} onSelectPart={onSelectPart} />
+
         {/* 1. 紧凑模块导航列表（点击同步滚动左侧真实画布） */}
-        <section className="space-y-1 max-h-[178px] overflow-y-auto pr-0.5">
+        <section className="space-y-1 max-h-[168px] overflow-y-auto pr-0.5">
           {filteredParts.map((part) => {
             const isSel = activePart?.id === part.id;
             const isShop = part.originType === 'steam_shop';
@@ -361,10 +367,10 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
               <button
                 key={part.id}
                 onClick={() => onSelectPart(part.id)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer backdrop-blur-md ${
                   isSel
-                    ? 'bg-indigo-500/18 border-indigo-400/55 text-white'
-                    : 'bg-white/[0.02] border-white/[0.05] text-slate-300 hover:bg-white/[0.05]'
+                    ? 'bg-white/[0.16] border-white/[0.26] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+                    : 'bg-white/[0.04] border-white/[0.07] text-slate-200/90 hover:bg-white/[0.09]'
                 }`}
               >
                 <div className="min-w-0 flex items-center gap-2">
@@ -1083,7 +1089,7 @@ export const ElementInspector: React.FC<ElementInspectorProps> = ({
         <button
           type="button"
           onClick={onJumpToExport}
-          className="w-full py-2.5 rounded-xl bg-white text-[#090a0f] hover:bg-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+          className="w-full py-2.5 rounded-2xl bg-white/92 text-[#090b14] hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-[0_8px_24px_rgba(255,255,255,0.16)] transition cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
           导出合规切片包 & 同步

@@ -360,7 +360,7 @@ export const SelectedPartPreview: React.FC<SelectedPartPreviewProps> = ({
       const frSrc = avatarFrameOverrideUrl || (avatarFramePreset === 'original' ? baseAvatarFrameUrl : '');
       const bgPreview = customBgUrl || overrideBgGradient || '';
       return (
-        <div className="rounded-xl bg-[#090b12] border border-white/[0.08] py-4 px-3 flex items-center gap-4">
+        <div className="rounded-2xl bg-black/35 backdrop-blur-md border border-white/[0.12] py-4 px-3 flex items-center gap-4">
           <div
             className="relative w-[96px] h-[96px] shrink-0 mx-auto bg-slate-900 border border-cyan-400/40 shadow-lg"
             style={
@@ -487,7 +487,7 @@ export const SelectedPartPreview: React.FC<SelectedPartPreviewProps> = ({
         ? summaryBbcode
         : part.textPreview || summaryBbcode;
       return (
-        <div className="rounded-xl bg-[#0a0d14] border border-white/10 p-3 space-y-1">
+        <div className="rounded-2xl bg-black/35 backdrop-blur-md border border-white/12 p-3 space-y-1">
           <div className="text-xs font-semibold text-[#57cbde] truncate">{title}</div>
           <div className="text-[11px] text-slate-300/90 whitespace-pre-wrap line-clamp-4 font-mono leading-relaxed">
             {text || '（暂无文本内容）'}
@@ -510,7 +510,7 @@ export const SelectedPartPreview: React.FC<SelectedPartPreviewProps> = ({
   };
 
   return (
-    <section className="rounded-xl bg-white/[0.03] border border-white/[0.09] p-3 space-y-2.5">
+    <section className="apple-glass-card rounded-2xl p-3 space-y-2.5">
       {/* 标题栏 + 原图/DIY 对比切换 */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">

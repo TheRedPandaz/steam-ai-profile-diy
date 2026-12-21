@@ -37,8 +37,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onSuccess }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-[#121722] border border-white/15 shadow-2xl p-5 space-y-4">
+    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xl flex items-center justify-center p-4">
+      <div className="w-full max-w-sm rounded-3xl apple-glass-modal p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="text-sm font-semibold text-white">
             {mode === 'register' ? '注册社区账号' : '登录社区账号'}

@@ -271,3 +271,33 @@ export async function getSyncJob(jobId: string): Promise<SyncJobInfo> {
   if (!res.ok) throw new Error('查询同步状态失败');
   return res.json();
 }
+
+export interface PointsCostItem {
+  part_id: string;
+  category: string;
+  name: string;
+  points: number;
+  verified: boolean;
+  source_label: string;
+  shop_url: string;
+  note?: string;
+}
+
+export interface PointsEstimateResponse {
+  total_points: number;
+  item_count: number;
+  usd_equivalent: number;
+  cny_equivalent: number;
+  items: PointsCostItem[];
+  non_points_items: Array<{ part_id: string; label: string; url: string }>;
+}
+
+export async function estimateSteamPoints(parts: unknown[]): Promise<PointsEstimateResponse> {
+  const res = await fetch('/api/steam/estimate-points', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ parts }),
+  });
+  if (!res.ok) throw new Error('Steam 点数统计失败');
+  return res.json();
+}
