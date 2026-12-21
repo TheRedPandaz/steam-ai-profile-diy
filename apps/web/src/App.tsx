@@ -93,6 +93,7 @@ export default function App() {
   const [activeThemeId, setActiveThemeId] = useState<string | null>(null);
   const [overrideBgGradient, setOverrideBgGradient] = useState<string | null>(null);
   const [overrideSummary, setOverrideSummary] = useState<boolean>(false);
+  const [originalSummaryText, setOriginalSummaryText] = useState<string>(DEFAULT_PROFILE.summary_raw);
   const [summaryBbcode, setSummaryBbcode] = useState<string>(DEFAULT_PROFILE.summary_raw);
   const [exportFormat, setExportFormat] = useState<'png' | 'gif'>('png');
   const [patchHex21, setPatchHex21] = useState<boolean>(false);
@@ -143,6 +144,18 @@ export default function App() {
   const handlePartsDetected = useCallback((parts: DetectedSteamPart[]) => {
     setDetectedParts(parts);
     setSelectedPartId((prev) => prev || parts[0]?.id || null);
+    // 将真实 Steam 页面中解析出的原简介同步到编辑器，避免显示上一个账号的残留简介
+    const sumPart = parts.find((p) => p.id === 'summary');
+    if (sumPart) {
+      const realText = sumPart.textPreview || '';
+      setOriginalSummaryText(realText);
+      setOverrideSummary((isOverridden) => {
+        if (!isOverridden) {
+          setSummaryBbcode(realText);
+        }
+        return isOverridden;
+      });
+    }
   }, []);
 
   const handleElementSelected = useCallback((part: DetectedSteamPart) => {
@@ -166,6 +179,8 @@ export default function App() {
     setSelectedPartId(null);
     setOverrideBgGradient(null);
     setOverrideSummary(false);
+    setOriginalSummaryText('');
+    setSummaryBbcode('');
     setCustomBgUrl(null);
     setBgFile(null);
     setExportResult(null);
@@ -539,7 +554,7 @@ export default function App() {
                   }}
                   onResetSummary={() => {
                     setOverrideSummary(false);
-                    setSummaryBbcode(profile.summary_raw || '');
+                    setSummaryBbcode(originalSummaryText);
                   }}
                   onJumpToExport={() => setNavPage('sync')}
                 />

@@ -222,7 +222,7 @@ MIRROR_BRIDGE_SCRIPT = r"""
         shopUrl: null,
         assetUrl: '',
         editable: true,
-        textPreview: (summaryEl.innerText || '').trim().slice(0, 140),
+        textPreview: (summaryEl.innerText || '').trim(),
         hint: '支持 Steam BBCode（[h1] 蓝色大字、[spoiler] 黑幕）与已拥有表情。' + (hasEmoticon ? ' 检测到使用 Steam 表情。' : '') + (hasSpoiler ? ' 检测到剧透黑幕。' : ''),
       };
     }
