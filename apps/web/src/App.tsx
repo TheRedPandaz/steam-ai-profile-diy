@@ -11,12 +11,17 @@ import {
   ZoomIn,
   ZoomOut,
   Store,
+  User,
+  LogOut,
 } from 'lucide-react';
 import type { ProfileSnapshot, ShowcaseMode } from '@steam-diy/steam-specs';
 import {
   composeAndExport,
+  fetchCurrentUser,
   fetchPresets,
   importSteamProfile,
+  setStoredToken,
+  type AuthUser,
   type BioTemplate,
   type CommunityTheme,
   type ComposeExportResponse,
@@ -26,6 +31,7 @@ import { SteamProfilePreview } from './components/SteamProfilePreview';
 import { BioStudio } from './components/BioStudio';
 import { SyncExportPanel } from './components/SyncExportPanel';
 import { ThemeWorkshop } from './components/ThemeWorkshop';
+import { AuthModal } from './components/AuthModal';
 
 const DEFAULT_PROFILE: ProfileSnapshot = {
   steam_id: '76561198870858542',
@@ -89,8 +95,21 @@ export default function App() {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportResult, setExportResult] = useState<ComposeExportResponse | null>(null);
   const [previewZoom, setPreviewZoom] = useState<number>(0.72);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
+    // 处理 Steam OpenID 回调携带的 ?auth_token=...
+    const params = new URLSearchParams(window.location.search);
+    const cbToken = params.get('auth_token');
+    if (cbToken) {
+      setStoredToken(cbToken);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    fetchCurrentUser()
+      .then((u) => setCurrentUser(u))
+      .catch(() => {});
+
     fetchPresets()
       .then((data) => {
         if (data.backgrounds.length > 0) setPresets(data.backgrounds);
@@ -268,6 +287,35 @@ export default function App() {
           >
             <ZoomIn className="w-4 h-4" />
           </button>
+
+          <div className="h-5 w-px bg-white/10 mx-1" />
+
+          {currentUser ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-200 flex items-center gap-1.5 bg-white/5 border border-white/10 px-2.5 py-1 rounded-lg">
+                <User className="w-3.5 h-3.5 text-fuchsia-400" />
+                {currentUser.username}
+              </span>
+              <button
+                onClick={() => {
+                  setStoredToken(null);
+                  setCurrentUser(null);
+                }}
+                className="p-1.5 rounded bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white"
+                title="退出登录"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setAuthModalOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-fuchsia-600/85 hover:bg-fuchsia-500 text-xs font-medium text-white flex items-center gap-1.5"
+            >
+              <User className="w-3.5 h-3.5" />
+              登录 / 注册
+            </button>
+          )}
         </div>
       </header>
 
@@ -596,6 +644,8 @@ export default function App() {
             {rightTab === 'workshop' ? (
               <ThemeWorkshop
                 activeThemeId={activeThemeId}
+                currentUser={currentUser}
+                onRequireAuth={() => setAuthModalOpen(true)}
                 onApplyTheme={handleApplyTheme}
                 buildCurrentThemeDraft={buildCurrentThemeDraft}
               />
@@ -617,6 +667,12 @@ export default function App() {
           </div>
         </aside>
       </div>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(u) => setCurrentUser(u)}
+      />
     </div>
   );
 }

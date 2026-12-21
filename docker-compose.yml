@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: steamdiy
+      POSTGRES_USER: steamdiy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U steamdiy -d steamdiy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+psycopg://steamdiy:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/steamdiy
+      JWT_SECRET: ${JWT_SECRET:-please_replace_with_32_char_random_secret}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-https://your-domain.com}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.your-domain.com}
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./themes:/app/themes
+      - api_exports:/app/apps/api/exports
+
+volumes:
+  pg_data:
+  redis_data:
+  api_exports:

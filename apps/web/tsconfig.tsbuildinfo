@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/components/biostudio.tsx","./src/components/steamprofilepreview.tsx","./src/components/syncexportpanel.tsx","./src/components/themeworkshop.tsx","./src/lib/api.ts"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/authmodal.tsx","./src/components/biostudio.tsx","./src/components/steamprofilepreview.tsx","./src/components/syncexportpanel.tsx","./src/components/themeworkshop.tsx","./src/lib/api.ts"],"version":"5.9.3"}

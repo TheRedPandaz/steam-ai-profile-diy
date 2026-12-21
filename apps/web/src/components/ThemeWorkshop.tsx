@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Store, Plus, Upload, Copy, Check, Sparkles, Search } from 'lucide-react';
-import { fetchThemes, saveCommunityTheme, type CommunityTheme } from '../lib/api';
+import { Store, Plus, Upload, Copy, Check, Sparkles, Search, Heart } from 'lucide-react';
+import { fetchThemes, saveCommunityTheme, toggleThemeLike, type AuthUser, type CommunityTheme } from '../lib/api';
 
 interface ThemeWorkshopProps {
   activeThemeId: string | null;
+  currentUser: AuthUser | null;
+  onRequireAuth: () => void;
   onApplyTheme: (theme: CommunityTheme) => void;
   buildCurrentThemeDraft: () => Partial<CommunityTheme>;
 }
 
 export const ThemeWorkshop: React.FC<ThemeWorkshopProps> = ({
   activeThemeId,
+  currentUser,
+  onRequireAuth,
   onApplyTheme,
   buildCurrentThemeDraft,
 }) => {
@@ -89,6 +93,23 @@ export const ThemeWorkshop: React.FC<ThemeWorkshopProps> = ({
     await navigator.clipboard.writeText(JSON.stringify(theme, null, 2));
     setCopiedId(theme.id);
     setTimeout(() => setCopiedId(null), 1600);
+  };
+
+  const handleLike = async (theme: CommunityTheme) => {
+    if (!currentUser) {
+      onRequireAuth();
+      return;
+    }
+    try {
+      const res = await toggleThemeLike(theme.id);
+      setThemes((prev) =>
+        prev.map((t) =>
+          t.id === theme.id ? { ...t, liked_by_me: res.liked, likes_count: res.likes_count } : t
+        )
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : '点赞失败');
+    }
   };
 
   return (
@@ -262,13 +283,27 @@ export const ThemeWorkshop: React.FC<ThemeWorkshopProps> = ({
                     <div className="text-xs font-semibold text-slate-100">{theme.name}</div>
                     <div className="text-[10px] text-slate-400">by {theme.author}</div>
                   </div>
-                  <button
-                    onClick={() => handleCopyJson(theme)}
-                    className="p-1 rounded bg-white/5 hover:bg-white/15 text-slate-300"
-                    title="复制主题 JSON 分享给好友或 AI Agent"
-                  >
-                    {copiedId === theme.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleLike(theme)}
+                      className={`px-1.5 py-1 rounded text-[11px] flex items-center gap-1 transition ${
+                        theme.liked_by_me
+                          ? 'bg-rose-500/25 text-rose-300'
+                          : 'bg-white/5 hover:bg-white/15 text-slate-300'
+                      }`}
+                      title="点赞收藏"
+                    >
+                      <Heart className={`w-3 h-3 ${theme.liked_by_me ? 'fill-rose-400 text-rose-400' : ''}`} />
+                      <span>{theme.likes_count ?? 0}</span>
+                    </button>
+                    <button
+                      onClick={() => handleCopyJson(theme)}
+                      className="p-1 rounded bg-white/5 hover:bg-white/15 text-slate-300"
+                      title="复制主题 JSON 分享给好友或 AI Agent"
+                    >
+                      {copiedId === theme.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
 
                 <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">{theme.description}</p>

@@ -2,28 +2,47 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 import secrets
 from pathlib import Path
 from typing import Any, Literal
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from PIL import Image
 from pydantic import BaseModel
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
+from .auth import (
+    build_steam_openid_redirect_url,
+    create_access_token,
+    get_optional_user,
+    hash_password,
+    require_user,
+    serialize_user,
+    verify_password,
+    verify_steam_openid_callback,
+)
 from .bio_generator import BIO_TEMPLATES, compile_and_validate_bbcode, render_bio_template
+from .database import get_db, init_db
 from .image_pipeline import compose_showcase_slices, generate_synthetic_background
 from .media_exporter import export_slices_bundle
+from .models import User
 from .steam_importer import PRESET_BACKGROUNDS, import_steam_profile
 from .sync_jobs import create_sync_job, get_sync_job, update_sync_job
-from .theme_workshop import get_theme_by_id, list_all_themes, save_community_theme
+from .theme_workshop import get_theme_by_id, list_all_themes, save_community_theme, toggle_theme_like
 
 EXPORT_ROOT = Path(__file__).resolve().parent.parent / "exports"
 EXPORT_ROOT.mkdir(parents=True, exist_ok=True)
+PUBLIC_WEB_URL = os.getenv("PUBLIC_WEB_URL", "http://127.0.0.1:5173").rstrip("/")
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://127.0.0.1:8765").rstrip("/")
 
-app = FastAPI(title="Steam AI 个人资料主题 DIY API", version="0.1.0")
+init_db()
+
+app = FastAPI(title="Steam AI 个人资料主题 DIY API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,6 +66,17 @@ class BioValidateRequest(BaseModel):
     bbcode: str
 
 
+class RegisterRequest(BaseModel):
+    email: str
+    username: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    identifier: str
+    password: str
+
+
 class SyncJobUpdateRequest(BaseModel):
     token: str
     status: str | None = None
@@ -57,7 +87,87 @@ class SyncJobUpdateRequest(BaseModel):
 
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
-    return {"ok": True, "version": "0.1.0", "limits_version": "2026-12-21.1", "max_bytes": 5 * 1024 * 1024}
+    return {
+        "ok": True,
+        "version": "0.2.0",
+        "limits_version": "2026-12-21.1",
+        "max_bytes": 5 * 1024 * 1024,
+        "auth_modes": ["email_password", "steam_openid"],
+    }
+
+
+# ==================== 用户认证与 Steam OpenID 2.0 ====================
+
+
+@app.post("/api/auth/register")
+async def api_register(req: RegisterRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+    email = req.email.strip().lower()
+    username = req.username.strip()
+    if "@" not in email or len(email) < 5:
+        raise HTTPException(status_code=400, detail="请输入有效的邮箱地址")
+    if len(username) < 2 or len(username) > 40:
+        raise HTTPException(status_code=400, detail="用户名长度需在 2–40 字符之间")
+    if len(req.password) < 6:
+        raise HTTPException(status_code=400, detail="密码至少需要 6 位")
+
+    exists = db.scalar(select(User).where(User.email == email))
+    if exists:
+        raise HTTPException(status_code=409, detail="该邮箱已被注册，请直接登录")
+
+    user = User(
+        email=email,
+        username=username,
+        password_hash=hash_password(req.password),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"access_token": create_access_token(user), "token_type": "bearer", "user": serialize_user(user)}
+
+
+@app.post("/api/auth/login")
+async def api_login(req: LoginRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+    ident = req.identifier.strip()
+    user = db.scalar(select(User).where(or_(User.email == ident.lower(), User.username == ident)))
+    if not user or not verify_password(req.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="账号或密码错误")
+    return {"access_token": create_access_token(user), "token_type": "bearer", "user": serialize_user(user)}
+
+
+@app.get("/api/auth/me")
+async def api_me(user: User = Depends(require_user)) -> dict[str, Any]:
+    return {"user": serialize_user(user)}
+
+
+@app.get("/api/auth/steam/login")
+async def api_steam_openid_login() -> RedirectResponse:
+    callback = f"{PUBLIC_API_URL}/api/auth/steam/callback"
+    redirect_url = build_steam_openid_redirect_url(callback_url=callback, realm=PUBLIC_API_URL)
+    return RedirectResponse(url=redirect_url)
+
+
+@app.get("/api/auth/steam/callback")
+async def api_steam_openid_callback(request: Request, db: Session = Depends(get_db)) -> RedirectResponse:
+    steam_id = await verify_steam_openid_callback(dict(request.query_params))
+    user = db.scalar(select(User).where(User.steam_id == steam_id))
+    if not user:
+        persona_name = f"Steam_{steam_id[-6:]}"
+        avatar_url = ""
+        try:
+            snap = await import_steam_profile(steam_id)
+            persona_name = snap.get("persona_name") or persona_name
+            avatar_url = snap.get("avatar_url") or ""
+        except Exception:
+            pass
+        user = User(username=persona_name, steam_id=steam_id, avatar_url=avatar_url)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    token = create_access_token(user)
+    return RedirectResponse(url=f"{PUBLIC_WEB_URL}/?auth_token={token}")
+
+
+# ==================== 预设与主题创意工坊 ====================
 
 
 @app.get("/api/presets")
@@ -66,26 +176,50 @@ async def get_presets() -> dict[str, Any]:
 
 
 @app.get("/api/themes")
-async def api_list_themes(tag: str | None = None, q: str | None = None) -> dict[str, Any]:
-    items = list_all_themes(tag=tag, query=q)
-    all_tags = sorted({t for item in list_all_themes() for t in (item.get("tags") or [])})
+async def api_list_themes(
+    tag: str | None = None,
+    q: str | None = None,
+    db: Session = Depends(get_db),
+    user: User | None = Depends(get_optional_user),
+) -> dict[str, Any]:
+    uid = user.id if user else None
+    items = list_all_themes(db=db, tag=tag, query=q, current_user_id=uid)
+    all_tags = sorted({t for item in list_all_themes(db=db) for t in (item.get("tags") or [])})
     return {"themes": items, "tags": all_tags}
 
 
 @app.get("/api/themes/{theme_id}")
-async def api_get_theme(theme_id: str) -> dict[str, Any]:
-    item = get_theme_by_id(theme_id)
+async def api_get_theme(theme_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    item = get_theme_by_id(theme_id, db=db)
     if not item:
         raise HTTPException(status_code=404, detail="主题不存在")
     return item
 
 
 @app.post("/api/themes")
-async def api_create_theme(payload: dict[str, Any]) -> dict[str, Any]:
+async def api_create_theme(
+    payload: dict[str, Any],
+    db: Session = Depends(get_db),
+    user: User | None = Depends(get_optional_user),
+) -> dict[str, Any]:
     try:
-        return save_community_theme(payload)
+        return save_community_theme(payload, db=db, author_user=user)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/themes/{theme_id}/like")
+async def api_like_theme(
+    theme_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user),
+) -> dict[str, Any]:
+    if not get_theme_by_id(theme_id, db=db):
+        raise HTTPException(status_code=404, detail="主题不存在")
+    return toggle_theme_like(db=db, theme_id=theme_id, user_id=user.id)
+
+
+# ==================== Steam 导入、简介、合成导出与同步 ====================
 
 
 @app.post("/api/steam/import")
@@ -142,6 +276,7 @@ async def api_compose_and_export(
     summary_bbcode: str = Form(""),
     foreground_file: UploadFile | None = File(None),
     background_file: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     height = max(320, min(2000, height))
     bg_img = await _load_background_image(background_url, preset_id, background_file)
@@ -176,7 +311,6 @@ async def api_compose_and_export(
         add_particles=add_particles,
     )
 
-    # 返回轻量预览图（base64）+ 下载 URL + 自动创建 SyncJob
     preview_slices: list[dict[str, Any]] = []
     for sl, file_info in zip(slices, bundle["files"]):
         buf = io.BytesIO()
@@ -194,6 +328,7 @@ async def api_compose_and_export(
         )
 
     sync_job = create_sync_job(
+        db=db,
         export_id=export_id,
         steam_id=steam_id,
         showcase_mode=mode,
@@ -225,17 +360,22 @@ async def api_download_export(export_id: str, filename: str) -> FileResponse:
 
 
 @app.get("/api/sync/jobs/{job_id}")
-async def api_get_sync_job(job_id: str) -> dict[str, Any]:
-    job = get_sync_job(job_id)
+async def api_get_sync_job(job_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    job = get_sync_job(db, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="同步任务不存在")
     return job
 
 
 @app.post("/api/sync/jobs/{job_id}/update")
-async def api_update_sync_job(job_id: str, req: SyncJobUpdateRequest) -> dict[str, Any]:
+async def api_update_sync_job(
+    job_id: str,
+    req: SyncJobUpdateRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     try:
         return update_sync_job(
+            db=db,
             job_id=job_id,
             token=req.token,
             status=req.status,

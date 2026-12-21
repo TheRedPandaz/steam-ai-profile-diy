@@ -121,6 +121,66 @@ export async function composeAndExport(formData: FormData): Promise<ComposeExpor
   return data;
 }
 
+export interface AuthUser {
+  id: number;
+  email?: string | null;
+  username: string;
+  steam_id?: string | null;
+  avatar_url?: string;
+  role: string;
+}
+
+const TOKEN_KEY = 'steam_diy_access_token';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getStoredToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function registerUser(email: string, username: string, password: string): Promise<{ access_token: string; user: AuthUser }> {
+  const res = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, username, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || '注册失败');
+  setStoredToken(data.access_token);
+  return data;
+}
+
+export async function loginUser(identifier: string, password: string): Promise<{ access_token: string; user: AuthUser }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || '登录失败');
+  setStoredToken(data.access_token);
+  return data;
+}
+
+export async function fetchCurrentUser(): Promise<AuthUser | null> {
+  if (!getStoredToken()) return null;
+  const res = await fetch('/api/auth/me', { headers: authHeaders() });
+  if (!res.ok) {
+    setStoredToken(null);
+    return null;
+  }
+  const data = await res.json();
+  return data.user || null;
+}
+
 export interface CommunityTheme {
   id: string;
   name: string;
@@ -128,6 +188,8 @@ export interface CommunityTheme {
   description: string;
   tags: string[];
   source?: 'official' | 'community';
+  likes_count?: number;
+  liked_by_me?: boolean;
   recommended_steam_items?: {
     special_profile?: string;
     background_hint?: string;
@@ -167,7 +229,7 @@ export async function fetchThemes(tag?: string, q?: string): Promise<{
   if (tag && tag !== '全部') params.set('tag', tag);
   if (q && q.trim()) params.set('q', q.trim());
   const qs = params.toString() ? `?${params.toString()}` : '';
-  const res = await fetch(`/api/themes${qs}`);
+  const res = await fetch(`/api/themes${qs}`, { headers: authHeaders() });
   if (!res.ok) throw new Error('加载创意工坊主题失败');
   return res.json();
 }
@@ -175,11 +237,21 @@ export async function fetchThemes(tag?: string, q?: string): Promise<{
 export async function saveCommunityTheme(payload: Partial<CommunityTheme>): Promise<CommunityTheme> {
   const res = await fetch('/api/themes', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.detail || '保存主题失败');
+  return data;
+}
+
+export async function toggleThemeLike(themeId: string): Promise<{ theme_id: string; liked: boolean; likes_count: number }> {
+  const res = await fetch(`/api/themes/${themeId}/like`, {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || '操作失败，请先登录');
   return data;
 }
 
