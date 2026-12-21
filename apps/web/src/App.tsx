@@ -37,12 +37,6 @@ import { MiniProfileModal } from './components/MiniProfileModal';
 
 type NavPage = 'studio' | 'workshop' | 'sync';
 
-const FEATURED_REFERENCE_PROFILES = [
-  { label: 'ntrue', tag: '5连工坊+透明', url: 'https://steamcommunity.com/id/ntrue' },
-  { label: 'stuff', tag: '双联+多展柜', url: 'https://steamcommunity.com/profiles/76561198088300620' },
-  { label: 'Apr', tag: '极简暗黑', url: 'https://steamcommunity.com/id/Apr48' },
-];
-
 const DEFAULT_PROFILE: ProfileSnapshot = {
   steam_id: '76561198870858542',
   persona_name: 'Zero./gg',
@@ -724,30 +718,6 @@ export default function App() {
                 {importLoading ? '载入中...' : '加载主页'}
               </button>
             </form>
-
-            {/* 精选高颜值参考主页一键试看 */}
-            <div className="hidden lg:flex items-center gap-1.5 shrink-0">
-              <span className="text-[11px] text-slate-500 mr-0.5">精选参考：</span>
-              {FEATURED_REFERENCE_PROFILES.map((ref) => {
-                const isActive = mirrorUrl === ref.url;
-                return (
-                  <button
-                    key={ref.label}
-                    type="button"
-                    onClick={() => loadSteamUrl(ref.url)}
-                    className={`h-7 px-2.5 rounded-lg border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
-                      isActive
-                        ? 'bg-indigo-500/20 border-indigo-400/50 text-white font-medium'
-                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-slate-300'
-                    }`}
-                    title={`一键预览参考主页：${ref.url}`}
-                  >
-                    <span>{ref.label}</span>
-                    <span className="text-[10px] text-slate-500">{ref.tag}</span>
-                  </button>
-                );
-              })}
-            </div>
           </header>
         )}
 

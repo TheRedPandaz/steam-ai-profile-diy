@@ -432,7 +432,7 @@ export const LiveSteamFrame: React.FC<LiveSteamFrameProps> = ({
           />
           <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-[#12141c]/90 border border-white/10 text-[11px] text-slate-400 flex items-center gap-1.5 shadow-xl whitespace-nowrap">
             <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            点击顶部「精选参考」或粘贴 Steam 链接，即可拆解预览全部展柜并实时 DIY
+            在顶部粘贴任意 Steam 链接，即可拆解预览全部展柜并实时 DIY
           </div>
         </div>
       )}
